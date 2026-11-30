@@ -430,15 +430,18 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 	private var optCmdRemapActive = false
 	private var altKeyHeld = false
 
+	// Korean mode and the Caps Lock layer both read physical keys through the router.
+	private var usesKeyRouter: Bool { SettingsHandler.koreanKeyboard || SettingsHandler.capsEscapeFn }
+
 	// Called on appear and when stream settings close, so the toggle applies without reconnecting.
 	func applyKoreanKeyboardSetting() {
-		if SettingsHandler.koreanKeyboard { startHardwareKeyboard() } else { stopHardwareKeyboard() }
+		if usesKeyRouter { startHardwareKeyboard() } else { stopHardwareKeyboard() }
 	}
 
 	// GameController reports physical keys independently of the iPad text layout.
 	// While it is attached, UIKit must not forward the same hardware events again.
 	private func startHardwareKeyboard() {
-		guard SettingsHandler.koreanKeyboard, keyboardObservers.isEmpty else { return }
+		guard usesKeyRouter, keyboardObservers.isEmpty else { return }
 		for name in [Notification.Name.GCKeyboardDidConnect, .GCKeyboardDidDisconnect] {
 			keyboardObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
 				MainActor.assumeIsolated {
@@ -488,7 +491,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 	private func handleKoreanKey(code: Int, pressed: Bool, spaceShortcut: Bool = false) {
 		let events = koreanKeyboard.handle(code: code, pressed: pressed,
 			mapBacktick: SettingsHandler.koreanBacktick, spaceShortcut: spaceShortcut,
-			capsEscapeFn: SettingsHandler.capsEscapeFn)
+			capsEscapeFn: SettingsHandler.capsEscapeFn, languageKeys: SettingsHandler.koreanKeyboard)
 		sendKoreanEvents(events)
 	}
 
@@ -498,7 +501,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 	}
 
 	override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-		if SettingsHandler.koreanKeyboard {
+		if usesKeyRouter {
 			guard hardwareKeyboard?.keyboardInput == nil else { return }
 			// UIKit fallback: process modifiers first if several keys arrive together.
 			let keys = presses.compactMap { $0.key }.sorted { isModifierKey($0.keyCode) && !isModifierKey($1.keyCode) }
@@ -538,7 +541,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 	}
 
 	override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-		if SettingsHandler.koreanKeyboard {
+		if usesKeyRouter {
 			guard hardwareKeyboard?.keyboardInput == nil else { return }
 			for press in presses {
 				if let key = press.key { handleKoreanKey(code: key.keyCode.rawValue, pressed: false) }
@@ -910,7 +913,7 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 	@objc private func appWillResignActive() {
 		flushAllTouches()
 		// Hardware key-ups are dropped while inactive, so release routed keys now.
-		if SettingsHandler.koreanKeyboard { resetKeyState() }
+		if usesKeyRouter { resetKeyState() }
 	}
 
 	// Drop all touch state and release any held button so nothing sticks when backgrounded.

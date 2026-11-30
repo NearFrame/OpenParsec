@@ -15,7 +15,8 @@ struct KoreanKeyboardRouter {
     private(set) var repeatKey: Int?
 
     mutating func handle(code: Int, pressed: Bool, mapBacktick: Bool = false,
-                         spaceShortcut: Bool = false, capsEscapeFn: Bool = false) -> [Event] {
+                         spaceShortcut: Bool = false, capsEscapeFn: Bool = false,
+                         languageKeys: Bool = true) -> [Event] {
         guard code > 3 && code < 65535 else { return [] }
         if !pressed {
             held.remove(code)
@@ -46,7 +47,9 @@ struct KoreanKeyboardRouter {
         // may remain in those flags until its delayed key-up arrives.
         let shortcutFromFlags = spaceShortcut && !held.contains(where: { (224...231).contains($0) })
         let languageKey = code == 144 || code == 230 || (mapBacktick && code == 53)
-        if languageKey || (code == 44 && (shortcutFromFlags || shiftOnly || controlOnly)) {
+        // languageKeys is off when only the Caps Lock layer is in use, so Right Alt
+        // and the Space shortcuts reach the host unchanged.
+        if languageKeys && (languageKey || (code == 44 && (shortcutFromFlags || shiftOnly || controlOnly))) {
             consumed.insert(code)
             return toggle(consumeModifiers: true)
         }

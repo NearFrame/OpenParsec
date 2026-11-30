@@ -115,11 +115,13 @@ struct SettingsView: View {
 									Text("Enable only if your keyboard sends ~ for 한/영. This also remaps the real backtick key.")
 										.font(.footnote)
 										.padding(8)
-									CatItem("Caps Lock as Esc / Fn") {
-										Toggle("", isOn: $settings.capsEscapeFn)
-											.frame(width: 80)
-									}
-									Text("Tap Caps Lock for Esc. Hold Caps Lock with 1–9, 0, − or = for F1–F12. Other modifiers still work, e.g. Shift+Caps Lock+5 for Shift+F5. Replaces normal Caps Lock. Turn off iPad's Caps Lock language switching if it intercepts the key.")
+								}
+								CatItem("Caps Lock as Esc / Fn (Experimental)") {
+									Toggle("", isOn: $settings.capsEscapeFn)
+										.frame(width: 80)
+								}
+								if settings.capsEscapeFn {
+									Text("Tap Caps Lock for Esc. Hold Caps Lock with 1–9, 0, − or = for F1–F12. Other modifiers still work, e.g. Shift+Caps Lock+5 for Shift+F5. Replaces normal Caps Lock and overrides Option Key as Command during a stream. Turn off iPad's Caps Lock language switching if it intercepts the key.")
 										.font(.footnote)
 										.padding(8)
 								}
