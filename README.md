@@ -38,6 +38,8 @@ Hardware mice and keyboards are supported.
 
 Option Key as Command can be turned on in Settings for Mac hosts.
 
+Windows Korean Keyboard can be turned on in Settings for Windows hosts using Korean Microsoft IME (101-key Type 1); it repurposes Right Alt as 한/영.
+
 ## Game Controllers
 One controller is supported. Pressing any trigger during a stream registers it with Parsec. The host needs the virtual USB driver installed.
 
