@@ -100,6 +100,31 @@ struct SettingsView: View {
 									Toggle("", isOn: $settings.optionAsCommand)
 										.frame(width: 80)
 								}
+								CatItem("Windows Korean Keyboard") {
+									Toggle("", isOn: $settings.koreanKeyboard)
+										.frame(width: 80)
+								}
+								if settings.koreanKeyboard {
+									Text("Right Alt, 한/영, Shift+Space and Ctrl+Space toggle the host IME. Use Korean 101-key Type 1 on Windows. Overrides Option Key as Command during a stream.")
+										.font(.footnote)
+										.padding(8)
+									CatItem("Backtick (~) as 한/영") {
+										Toggle("", isOn: $settings.koreanBacktick)
+											.frame(width: 80)
+									}
+									Text("Enable only if your keyboard sends ~ for 한/영. This also remaps the real backtick key.")
+										.font(.footnote)
+										.padding(8)
+								}
+								CatItem("Caps Lock as Esc / Fn (Experimental)") {
+									Toggle("", isOn: $settings.capsEscapeFn)
+										.frame(width: 80)
+								}
+								if settings.capsEscapeFn {
+									Text("Tap Caps Lock for Esc. Hold Caps Lock with 1–9, 0, − or = for F1–F12. Other modifiers still work, e.g. Shift+Caps Lock+5 for Shift+F5. Replaces normal Caps Lock and overrides Option Key as Command during a stream. Turn off iPad's Caps Lock language switching if it intercepts the key.")
+										.font(.footnote)
+										.padding(8)
+								}
 							}
 							CatTitle("Video")
 							CatList {
