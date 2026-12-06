@@ -3,11 +3,12 @@ import plistlib
 import re
 import requests
 import os
+import subprocess
 from datetime import datetime
 
 def prepare_description(text):
     text = re.sub('<[^<]+?>', '', text) # Remove HTML tags
-    text = re.sub(r'#{1,6}\s?', '', text) # Remove markdown header tags
+    text = re.sub(r'(?m)^#{1,6}\s?', '', text) # Remove markdown header tags
     text = re.sub(r'\*{2}', '', text) # Remove all occurrences of two consecutive asterisks
     text = re.sub(r'(?<=\r|\n)-', '•', text) # Only replace - with • if it is preceded by \r or \n
     text = re.sub(r'`', '"', text) # Replace ` with "
@@ -130,7 +131,7 @@ def update_json_file_release(json_file, latest_release):
         print(f"Error writing to JSON file: {e}")
         raise
 
-def update_json_file_nightly(json_file, nightly_release):
+def update_json_file_nightly(json_file, nightly_release, repo_url):
     if isinstance(nightly_release, list) and nightly_release:
         nightly_release = next((item for item in nightly_release if item["tag_name"] == "nightly"), None)
     else:
@@ -158,11 +159,15 @@ def update_json_file_nightly(json_file, nightly_release):
 
     nightly_link = os.environ.get("NIGHTLY_LINK", "")
     commit_sha = os.environ.get("commit_sha", "")[:7]
-    commit_msg = os.environ.get("commit_msg", "").strip()
+    raw_msg = subprocess.run(["git", "log", "-1", "--format=%B"], capture_output=True, text=True).stdout
+    lines = [line.strip() for line in raw_msg.splitlines() if line.strip()]
+    if len(lines) > 1 and lines[0].startswith("Merge pull request"):
+        lines = lines[1:]
+    commit_msg = lines[0] if lines else ""
     build_number = os.environ.get("BUILD_NUMBER", "")
 
     description = f"""\
-Nightly build from [{commit_sha}](https://github.com/hugeBlack/OpenParsec/commit/{commit_sha}):\
+Nightly build from [{commit_sha}](https://github.com/{repo_url}/commit/{commit_sha}):\
  {commit_msg}
 
 This is a nightly release [created automatically with GitHub Actions workflow]({nightly_link}).
@@ -227,7 +232,7 @@ def main():
         fetched_data_latest = fetch_latest_release(repo_url)
         if is_nightly:
             json_file = "altstore.json"
-            update_json_file_nightly(json_file, fetched_data_latest)
+            update_json_file_nightly(json_file, fetched_data_latest, repo_url)
         else:
             json_file = "apps.json"
             update_json_file_release(json_file, fetched_data_latest)
