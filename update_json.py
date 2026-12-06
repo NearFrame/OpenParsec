@@ -4,7 +4,7 @@ import re
 import requests
 import os
 import subprocess
-from datetime import datetime
+from datetime import datetime, timezone
 
 def prepare_description(text):
     text = re.sub('<[^<]+?>', '', text) # Remove HTML tags
@@ -153,9 +153,7 @@ def update_json_file_nightly(json_file, nightly_release, repo_url):
     full_version = info_plist["CFBundleShortVersionString"]
     tag = nightly_release["tag_name"]
     version = re.search(r"(\d+\.\d+\.\d+)", full_version).group(1)
-    version_date = nightly_release["published_at"]
-    date_obj = datetime.strptime(version_date, "%Y-%m-%dT%H:%M:%SZ")
-    version_date = date_obj.strftime("%Y-%m-%d")
+    version_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     nightly_link = os.environ.get("NIGHTLY_LINK", "")
     commit_sha = os.environ.get("commit_sha", "")[:7]
@@ -182,6 +180,9 @@ This is a nightly release [created automatically with GitHub Actions workflow]({
             download_url = asset["browser_download_url"]
             size = asset["size"]
             break
+
+    if os.path.exists("OpenParsec.ipa"):
+        size = os.path.getsize("OpenParsec.ipa")
 
     if download_url is None or size is None:
         print("Error: IPA file not found in release assets.")
