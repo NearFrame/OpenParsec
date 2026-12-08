@@ -533,6 +533,7 @@ struct ParsecView: View {
 				  secondaryButton: .cancel(Text("Close"), action: {disconnect()}))
 		}
 		.onChange(of: showSettings) { open in
+			parsecViewController.keysPaused = open
 			if !open { applyStreamSettings() }
 		}
 		.onChange(of: isReconnecting) { reconnecting in

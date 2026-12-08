@@ -92,6 +92,11 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 	private var panStartOffset: CGPoint = .zero
 	private var keyboardCoversPicture: Bool { keyboardHeight > 0 && !pinnedToKeyboard }
 	var onKeyboardVisibilityChanged: ((Bool) -> Void)?
+	var keysPaused = false {
+		didSet {
+			if keysPaused && (hardwareKeyboard != nil || !keyboardObservers.isEmpty) { resetKeyState() }
+		}
+	}
 	private var koreanKeyboard = KoreanKeyboardRouter()
 	private var hardwareKeyboard: GCKeyboard?
 	private var keyboardObservers: [NSObjectProtocol] = []
@@ -466,7 +471,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		hardwareKeyboard?.keyboardInput?.keyChangedHandler = { [weak self] _, _, key, pressed in
 			MainActor.assumeIsolated {
 				guard let self = self, UIApplication.shared.applicationState == .active,
-					ParsecBackgroundManager.shared.hasActiveConnection else { return }
+					ParsecBackgroundManager.shared.hasActiveConnection, !pressed || !self.keysPaused else { return }
 				self.lastHardwareKeyTime = ProcessInfo.processInfo.systemUptime
 				self.handleKoreanKey(code: Int(key.rawValue), pressed: pressed)
 			}
@@ -508,6 +513,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		if SettingsHandler.koreanKeyboard {
 			guard hardwareKeyboard?.keyboardInput == nil else { return }
 			// UIKit fallback: process modifiers first if several keys arrive together.
+			if keysPaused { return }
 			let keys = presses.compactMap { $0.key }.sorted { isModifierKey($0.keyCode) && !isModifierKey($1.keyCode) }
 			for key in keys {
 				let flags = key.modifierFlags.intersection([.shift, .control, .alternate, .command])
