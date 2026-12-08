@@ -461,7 +461,7 @@ struct ParsecView: View {
 							Spacer()
 						}
 					}
-					if koreanKeyboard {
+					if koreanKeyboard && !hideOverlay {
 						HStack {
 							Button(action: { parsecViewController.toggleKoreanInput() }) {
 								Text("한/영")
