@@ -1,16 +1,40 @@
 import ParsecSDK
 import MetalKit
 import UIKit
+import MetricKit
 import os
 
 let sdkLog = OSLog(subsystem: "com.aigch.OpenParsec", category: "sdk")
 let appLog = OSLog(subsystem: "com.aigch.OpenParsec", category: "app")
 
+final class DiagnosticReports: NSObject, MXMetricManagerSubscriber {
+	static let shared = DiagnosticReports()
+	private let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Diagnostics", isDirectory: true)
+
+	var files: [URL] {
+		((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []).sorted { $0.lastPathComponent > $1.lastPathComponent }
+	}
+
+	func didReceive(_ payloads: [MXDiagnosticPayload]) {
+		try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		let stamp = DateFormatter()
+		stamp.locale = Locale(identifier: "en_US_POSIX")
+		stamp.dateFormat = "yyyy-MM-dd HH.mm.ss"
+		for (i, payload) in payloads.enumerated() {
+			try? payload.jsonRepresentation().write(to: folder.appendingPathComponent("OpenParsec report \(stamp.string(from: payload.timeStampEnd)) \(i).json"))
+		}
+		for old in files.dropFirst(10) {
+			try? FileManager.default.removeItem(at: old)
+		}
+		appNote("[diag] \(payloads.count) crash or hang reports received")
+	}
+}
+
 final class ConnectionLog: ObservableObject {
 	static let shared = ConnectionLog()
 
 	private struct Entry {
-		var time: String
+		var at: Date
 		let text: String
 		var count: Int
 	}
@@ -18,7 +42,7 @@ final class ConnectionLog: ObservableObject {
 	@Published private(set) var lines: [String] = []
 	private var entries: [Entry] = []
 	private let lock = NSLock()
-	private var pending: [(time: String, text: String)] = []
+	private var pending: [(at: Date, text: String)] = []
 	private var flushScheduled = false
 	private let clock: DateFormatter = {
 		let f = DateFormatter()
@@ -27,9 +51,8 @@ final class ConnectionLog: ObservableObject {
 	}()
 
 	func add(_ text: String) {
-		let time = clock.string(from: Date())
 		lock.lock()
-		pending.append((time, text))
+		pending.append((Date(), text))
 		let schedule = !flushScheduled
 		flushScheduled = true
 		lock.unlock()
@@ -47,15 +70,23 @@ final class ConnectionLog: ObservableObject {
 		for item in fresh {
 			if let last = entries.indices.last, entries[last].text == item.text {
 				entries[last].count += 1
-				entries[last].time = item.time
+				entries[last].at = item.at
 			} else {
-				entries.append(Entry(time: item.time, text: item.text, count: 1))
+				entries.append(Entry(at: item.at, text: item.text, count: 1))
 			}
 		}
 		if entries.count > 200 {
 			entries.removeFirst(entries.count - 200)
 		}
-		lines = entries.map { "\($0.time) \($0.text)\($0.count > 1 ? " x\($0.count)" : "")" }
+		lines = entries.map { "\(clock.string(from: $0.at)) \($0.text)\($0.count > 1 ? " x\($0.count)" : "")" }
+	}
+
+	func export(header: String) -> String {
+		let stamp = DateFormatter()
+		stamp.locale = Locale(identifier: "en_US_POSIX")
+		stamp.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
+		let body = entries.map { "[\(stamp.string(from: $0.at))] \($0.text)\($0.count > 1 ? " x\($0.count)" : "")" }
+		return ([header, ""] + body).joined(separator: "\n") + "\n"
 	}
 }
 
@@ -70,19 +101,19 @@ enum RendererType: Int {
 }
 
 enum DecoderPref: Int {
-    case h264
-    case h265
+    case h264 = 0
+    case h265 = 1
 }
 
 enum CursorMode: Int {
-    case touchpad
-    case direct
+    case touchpad = 0
+    case direct = 1
 }
 
 enum RightClickPosition: Int {
-	case firstFinger
-	case middle
-	case secondFinger
+	case firstFinger = 0
+	case middle = 1
+	case secondFinger = 2
 }
 
 enum MenuSwipeEdge: Int {
@@ -185,6 +216,13 @@ class ParsecSDKBridge: ParsecService {
 	}
 
 	func connect(_ peerID: String) -> ParsecStatus {
+		var decoders = [ParsecDecoder](repeating: ParsecDecoder(), count: 8)
+		let count = Int(ParsecGetDecoders(&decoders, UInt32(decoders.count)))
+		let list = decoders.prefix(count).map { d -> String in
+			var d = d
+			return "\(d.index) \(String.fromBuffer(&d.name.0, length: 16).trimmingCharacters(in: CharacterSet(charactersIn: "\0")))\(d.h265 ? " h265" : "")"
+		}
+		appNote("[decoder] \(list.joined(separator: ", "))")
 
 		var parsecClientCfg = ParsecClientConfig()
 		parsecClientCfg.video.0.decoderIndex = 1
@@ -407,7 +445,7 @@ class ParsecSDKBridge: ParsecService {
 				}
 
 			} catch {
-				print("error while parsing user data: \(error.localizedDescription)")
+				os_log("%{public}@", "error while parsing user data: \(error.localizedDescription)")
 			}
 		case 12:
 			do {
@@ -417,7 +455,7 @@ class ParsecSDKBridge: ParsecService {
 					DataManager.model.displayConfigs = config
 				}
 			} catch {
-				print("error while parsing user data: \(error.localizedDescription)")
+				os_log("%{public}@", "error while parsing user data: \(error.localizedDescription)")
 			}
 		default:
 			break
