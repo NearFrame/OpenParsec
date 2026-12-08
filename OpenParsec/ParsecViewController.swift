@@ -4,7 +4,6 @@ import ParsecSDK
 import QuartzCore
 import GameController
 import os
-import GameController
 
 protocol ParsecPlayground {
 	init(viewController: UIViewController, updateImage: @escaping () -> Void)
