@@ -1,5 +1,6 @@
 import json
 import plistlib
+import zipfile
 import re
 import requests
 import os
@@ -181,8 +182,13 @@ This is a nightly release [created automatically with GitHub Actions workflow]({
             size = asset["size"]
             break
 
+    min_os = None
     if os.path.exists("OpenParsec.ipa"):
         size = os.path.getsize("OpenParsec.ipa")
+        with zipfile.ZipFile("OpenParsec.ipa") as ipa:
+            plist = next((n for n in ipa.namelist() if n.startswith("Payload/") and n.endswith(".app/Info.plist") and n.count("/") == 2), None)
+            if plist:
+                min_os = plistlib.loads(ipa.read(plist)).get("MinimumOSVersion")
 
     if download_url is None or size is None:
         print("Error: IPA file not found in release assets.")
@@ -197,6 +203,8 @@ This is a nightly release [created automatically with GitHub Actions workflow]({
         "commit": commit_sha,
         "headline": commit_msg
     }
+    if min_os:
+        version_entry["minOSVersion"] = min_os
     if build_number:
         version_entry["buildVersion"] = build_number
         version_entry["buildNumber"] = build_number
