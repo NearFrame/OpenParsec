@@ -7,6 +7,7 @@ class GamepadController {
     private let maximumControllerCount: Int = 1
     private(set) var controllers = Set<GCController>()
 	private(set) var mice = Set<GCMouse>()
+	private var lastStickAt: TimeInterval = 0
     // private var panRecognizer: UIPanGestureRecognizer!
     weak var delegate: InputManagerDelegate?
 
@@ -41,6 +42,8 @@ class GamepadController {
 			if !controllers.contains(controller) {
 				guard controllers.count < maximumControllerCount else { continue }
 				controllers.insert(controller)
+				lastStickAt = 0
+				appNote("[gamepad] connected \(controller.vendorName ?? "unknown"), \(controller.productCategory), extended \(controller.extendedGamepad != nil)")
 			}
 
 			delegate?.inputManager(self, didConnect: controller)
@@ -171,13 +174,22 @@ class GamepadController {
         CParsec.sendGameControllerAxisMessage(controllerId: 1, button, ButtonFloatToParsecInt(value))
     }
 
+    func noteStick(_ xvalue: Float, _ yvalue: Float) {
+		guard abs(xvalue) > 0.3 || abs(yvalue) > 0.3 else { return }
+		let now = ProcessInfo.processInfo.systemUptime
+		if now - lastStickAt > 10 { appNote("[gamepad] stick input reached the app") }
+		lastStickAt = now
+	}
+
     func thumbLstickChangedHandler(_ xvalue: Float, _ yvalue: Float) {
+		noteStick(xvalue, yvalue)
         CParsec.sendGameControllerAxisMessage(controllerId: 1, GAMEPAD_AXIS_LX, ButtonFloatToParsecInt(xvalue))
 		CParsec.sendGameControllerAxisMessage(controllerId: 1, GAMEPAD_AXIS_LY, ButtonFloatToParsecInt(-yvalue))
 
     }
 
 	func thumbRstickChangedHandler(_ xvalue: Float, _ yvalue: Float) {
+		noteStick(xvalue, yvalue)
         CParsec.sendGameControllerAxisMessage(controllerId: 1, GAMEPAD_AXIS_RX, ButtonFloatToParsecInt(xvalue))
 		CParsec.sendGameControllerAxisMessage(controllerId: 1, GAMEPAD_AXIS_RY, ButtonFloatToParsecInt(-yvalue))
     }

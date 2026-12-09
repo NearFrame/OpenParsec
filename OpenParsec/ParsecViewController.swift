@@ -243,6 +243,11 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		scrollView.isScrollEnabled = false
 		scrollView.bouncesZoom = false
 		view.addSubview(scrollView)
+		if #available(iOS 18.0, *) {
+			let gamepadEvents = GCEventInteraction()
+			gamepadEvents.handledEventTypes = .gamepad
+			view.addInteraction(gamepadEvents)
+		}
 
         // ContentView
 		contentView = UIView(frame: view.bounds)
