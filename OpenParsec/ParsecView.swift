@@ -299,6 +299,7 @@ struct ParsecView: View {
 
 	@State var hideOverlay: Bool = false
 	@State var hideKeyboardButton: Bool = false
+	@State var koreanKeyboard: Bool = false
 	@AppStorage("keyboardHintShown") var keyboardHintShown: Bool = false
 	@AppStorage("keyboardPanHintShown") var keyboardPanHintShown: Bool = false
 	@State var hint: String?
@@ -476,6 +477,22 @@ struct ParsecView: View {
 							Spacer()
 						}
 					}
+					if koreanKeyboard && !hideOverlay {
+						HStack {
+							Button(action: { parsecViewController.toggleKoreanInput() }) {
+								Text("한/영")
+									.font(.system(size: 16, weight: .semibold))
+									.foregroundColor(Color("Foreground"))
+									.padding(10)
+									.background(Rectangle().fill(Color("BackgroundPrompt").opacity(0.5)))
+									.cornerRadius(8)
+							}
+							.accessibilityLabel("Toggle Korean input on Windows")
+							.padding(.leading)
+							.edgesIgnoringSafeArea(.all)
+							Spacer()
+						}
+					}
 					if showMenu && verticalSizeClass != .compact {
 						HStack {
 							menuPanel
@@ -516,6 +533,7 @@ struct ParsecView: View {
 				  secondaryButton: .cancel(Text("Close"), action: {disconnect()}))
 		}
 		.onChange(of: showSettings) { open in
+			parsecViewController.keysPaused = open
 			if !open { applyStreamSettings() }
 		}
 		.onChange(of: isReconnecting) { reconnecting in
@@ -754,6 +772,7 @@ struct ParsecView: View {
 
 		hideOverlay = SettingsHandler.noOverlay
 		hideKeyboardButton = !SettingsHandler.showKeyboardButton
+		koreanKeyboard = SettingsHandler.koreanKeyboard
 		parsecViewController.updateMenuEdgeSwipe(menuHidden: hideOverlay)
 		offerHint()
 
@@ -810,6 +829,8 @@ struct ParsecView: View {
 		parsecViewController.positionCursorOverlay()
 		hideOverlay = SettingsHandler.noOverlay
 		hideKeyboardButton = !SettingsHandler.showKeyboardButton
+		koreanKeyboard = SettingsHandler.koreanKeyboard
+		parsecViewController.applyKoreanKeyboardSetting()
 		parsecViewController.updateMenuEdgeSwipe(menuHidden: hideOverlay)
 		offerHint()
 		if SettingsHandler.clipboardSync { ClipboardSync.shared.start() } else { ClipboardSync.shared.stop() }
