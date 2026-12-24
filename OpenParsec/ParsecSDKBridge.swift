@@ -26,7 +26,7 @@ final class DiagnosticReports: NSObject, MXMetricManagerSubscriber {
 		for old in files.dropFirst(10) {
 			try? FileManager.default.removeItem(at: old)
 		}
-		appNote("[diag] \(payloads.count) crash or hang reports received")
+		appNote("[diag] %d crash or hang reports received", payloads.count)
 	}
 }
 
@@ -90,9 +90,11 @@ final class ConnectionLog: ObservableObject {
 	}
 }
 
-func appNote(_ text: String) {
-	os_log("%{public}@", log: appLog, text)
-	ConnectionLog.shared.add(text)
+func appNote(_ key: String, _ arguments: CVarArg...) {
+	let diagnostic = String(format: key, locale: Locale(identifier: "en_US_POSIX"), arguments: arguments)
+	let translated = String(format: NSLocalizedString(key, comment: ""), locale: Locale.current, arguments: arguments)
+	os_log("%{public}@", log: appLog, diagnostic)
+	ConnectionLog.shared.add(translated)
 }
 
 enum RendererType: Int {
@@ -228,7 +230,7 @@ class ParsecSDKBridge: ParsecService {
 			var d = d
 			return "\(d.index) \(String.fromBuffer(&d.name.0, length: 16).trimmingCharacters(in: CharacterSet(charactersIn: "\0")))\(d.h265 ? " h265" : "")"
 		}
-		appNote("[decoder] \(list.joined(separator: ", "))")
+		appNote("[decoder] %@", list.joined(separator: ", "))
 
 		var parsecClientCfg = ParsecClientConfig()
 		parsecClientCfg.video.0.decoderIndex = 1
