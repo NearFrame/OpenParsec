@@ -224,6 +224,9 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 			}
 		} else {
 			u?.isHidden = true
+			if !isDragging && !clickHoldActive && !cursorMomentumActive {
+				cursorContentPos = CGPoint(x: CGFloat(currentMouseX), y: CGFloat(currentMouseY))
+			}
 		}
 	}
 
