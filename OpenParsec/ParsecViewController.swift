@@ -396,6 +396,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		flushAllTouches()
 		scrollView.setZoomScale(1, animated: false)
 		scrollView.contentOffset = .zero
+		let widthChanged = size.width != lastLaidOutWidth
 		lastLaidOutWidth = size.width
 		lastLaidOutHeight = size.height
 		lastDisplayScale = scale
@@ -405,6 +406,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		updateRenderScale()
 		CParsec.setFrame(size.width, size.height, scale)
 		positionCursorOverlay()
+		guard widthChanged else { return }
 		clearToolbarModifiers(sendToHost: true)
 		keyboardAccessoriesView = nil
 		if keyboardVisible { reloadInputViews() }
