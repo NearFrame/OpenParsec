@@ -54,15 +54,23 @@ struct MainView: View {
 		self.controller = controller
 	}
 
+	private func pageTab(_ target: Page, _ title: LocalizedStringKey, _ icon: String) -> some View {
+		Button {
+			page = target
+		} label: {
+			Label(title, systemImage: icon)
+				.font(.system(.subheadline, design: .rounded).bold())
+				.frame(maxWidth: .infinity, minHeight: 44)
+				.foregroundColor(page == target ? .streamInk : .white.opacity(0.75))
+				.background(page == target ? Color.streamMint : .clear, in: Capsule())
+		}
+		.accessibilityAddTraits(page == target ? .isSelected : [])
+	}
+
 	var body: some View {
 		ZStack {
-			// Background
-			Rectangle()
-				.fill(Color("BackgroundTab"))
-				.edgesIgnoringSafeArea(.all)
-			Rectangle()
-				.fill(Color("BackgroundGray"))
-				.padding(.vertical, 52)
+			LinearGradient(colors: [.streamSurface, .streamInk, .streamInk], startPoint: .topLeading, endPoint: .bottomTrailing)
+				.ignoresSafeArea()
 
 			// Main controls
 			VStack {
@@ -95,7 +103,7 @@ struct MainView: View {
 							Text(hostCountStr)
 								.multilineTextAlignment(.center)
 								.foregroundColor(Color("Foreground"))
-								.font(.system(size: 20, weight: .medium))
+								.font(.system(.title3, design: .rounded).bold())
 							Button(action: refreshHosts, label: { Image(systemName: "arrow.clockwise") })
 								.padding(4)
 								.disabled(isRefreshing)
@@ -104,19 +112,15 @@ struct MainView: View {
 							Text(friendCountStr)
 								.multilineTextAlignment(.center)
 								.foregroundColor(Color("Foreground"))
-								.font(.system(size: 20, weight: .medium))
+								.font(.system(.title3, design: .rounded).bold())
 						}
 					}
 					Spacer()
-					Button(action: { withAnimation(.easeInOut(duration: 0.24)) { inSettings = true } }, label: { Image(systemName: "gear") })
+					Button(action: { withAnimation(.easeInOut(duration: 0.24)) { inSettings = true } }, label: { Image(systemName: "gearshape.fill") })
 						.padding()
 				}
-				.foregroundColor(Color("AccentColor"))
-				.background(Color("BackgroundTab")
-					.frame(height: 52)
-					.shadow(color: Color("Shading"), radius: 4, y: 6)
-					.mask(Rectangle().frame(height: 80).offset(y: 50))
-				)
+				.foregroundColor(.streamMint)
+				.background(Color.streamInk.opacity(0.65))
 				.zIndex(1)
 
 				ZStack {
@@ -131,7 +135,7 @@ struct MainView: View {
 									Button(action: logout) {
 										Text("Sign In")
 											.fontWeight(.semibold)
-											.foregroundColor(Color("AccentColor"))
+											.foregroundColor(Color.streamMint)
 											.frame(minWidth: 44, minHeight: 44)
 											.contentShape(Rectangle())
 									}
@@ -139,7 +143,7 @@ struct MainView: View {
 								.padding(.horizontal, 12)
 								.padding(.vertical, 2)
 								.background(Rectangle().fill(Color("BackgroundPrompt")))
-								.cornerRadius(8)
+								.cornerRadius(16)
 								.frame(maxWidth: 400)
 								.padding(.horizontal)
 							}
@@ -151,7 +155,7 @@ struct MainView: View {
 									Button(action: refreshHosts) {
 										Text("Retry")
 											.fontWeight(.semibold)
-											.foregroundColor(Color("AccentColor"))
+											.foregroundColor(Color.streamMint)
 											.frame(minWidth: 44, minHeight: 44)
 											.contentShape(Rectangle())
 									}
@@ -159,7 +163,7 @@ struct MainView: View {
 								.padding(.horizontal, 12)
 								.padding(.vertical, 2)
 								.background(Rectangle().fill(Color("BackgroundPrompt")))
-								.cornerRadius(8)
+								.cornerRadius(16)
 								.frame(maxWidth: 400)
 								.padding(.horizontal)
 							}
@@ -187,14 +191,14 @@ struct MainView: View {
 										}
 										Spacer()
 										Button(action: reconnectLastHost) {
-											Text("Reconnect")
+											Label("Reconnect", systemImage: "arrow.clockwise").font(.headline)
 												.lineLimit(1)
 												.fixedSize()
-												.foregroundColor(.white)
+												.foregroundColor(.streamInk)
 												.padding(.horizontal, 16)
 												.frame(minHeight: 44)
-												.background(Color("AccentColor"))
-												.cornerRadius(8)
+												.background(Color.streamMint)
+												.cornerRadius(16)
 										}
 										Button(action: clearLastHost) {
 											Image(systemName: "xmark")
@@ -217,8 +221,8 @@ struct MainView: View {
 									.padding(.bottom, 10)
 								}
 								.frame(maxWidth: 400)
-								.background(Rectangle().fill(Color("BackgroundCard")))
-								.cornerRadius(8)
+								.background(Rectangle().fill(Color.streamSurface))
+								.cornerRadius(16)
 							}
 							ForEach(hosts) { i in
 								ZStack {
@@ -230,7 +234,7 @@ struct MainView: View {
 														.resizable()
 														.aspectRatio(contentMode: .fit)
 														.frame(width: 64, height: 64)
-														.cornerRadius(8)
+														.cornerRadius(16)
 												},
 												placeholder:
 												{
@@ -239,24 +243,24 @@ struct MainView: View {
 														.aspectRatio(contentMode: .fit)
 														.frame(width: 64, height: 64)
 														.background(Rectangle().fill(Color("BackgroundPrompt")))
-														.cornerRadius(8)
+														.cornerRadius(16)
 												})
 										Text(i.hostname)
-											.font(.system(size: 20, weight: .medium))
+											.font(.system(.title3, design: .rounded).bold())
 											.multilineTextAlignment(.center)
 										Text("\(i.user.name)#\(String(i.user.id))")
 											.font(.system(size: 16, weight: .medium))
 											.multilineTextAlignment(.center)
 											.opacity(0.5)
 										Button(action: { connectTo(i) }) {
-											Text("Connect")
+											Label("Connect", systemImage: "play.fill").font(.headline)
 												.lineLimit(1)
 												.fixedSize()
-												.foregroundColor(.white)
+												.foregroundColor(.streamInk)
 												.padding(.horizontal, 28)
 												.frame(minHeight: 44)
-												.background(Color("AccentColor"))
-												.cornerRadius(8)
+												.background(Color.streamMint)
+												.cornerRadius(16)
 										}
 									}
 
@@ -274,8 +278,8 @@ struct MainView: View {
 								}
 								.padding()
 								.frame(maxWidth: 400)
-								.background(Rectangle().fill(Color("BackgroundCard")))
-								.cornerRadius(8)
+								.background(Rectangle().fill(Color.streamSurface))
+								.cornerRadius(16)
 								.contextMenu {
 									Button(action: { UIPasteboard.general.string = i.hostname }) {
 										Label("Copy Name", systemImage: "doc.on.doc")
@@ -321,7 +325,7 @@ struct MainView: View {
 									Spacer()
 								}
 								.padding(8)
-								.background(Color("BackgroundCard"))
+								.background(Color.streamSurface)
 								.cornerRadius(12)
 							}
 							if friends.count > 0 {
@@ -354,11 +358,11 @@ struct MainView: View {
 										Spacer()
 //										Button(action:{ }, label:{ Image(systemName:"ellipsis.circle.fill") })
 //											.font(.system(size:20))
-//											.foregroundColor(Color("AccentColor"))
+//											.foregroundColor(Color.streamMint)
 //											.padding(8)
 									}
 									.padding(8)
-									.background(Color("BackgroundCard"))
+									.background(Color.streamSurface)
 									.cornerRadius(12)
 								}
 							}
@@ -381,36 +385,15 @@ struct MainView: View {
 					return Alert(title: Text(baseAlertText))
 				}
 
-				// Page controls
-				HStack {
-					Spacer()
-					Button(action: { page = .hosts }, label:
-					{
-						VStack {
-							Image(systemName: "desktopcomputer")
-							Text("Hosts")
-						}
-					})
-					.foregroundColor(Color(page == .hosts ? "AccentColor" : "ForegroundInactive"))
-					.disabled(page == .hosts)
-					Spacer()
-					Button(action: { page = .friends }, label:
-					{
-						VStack {
-							Image(systemName: "person.2.fill")
-							Text("Friends")
-						}
-					})
-					.foregroundColor(Color(page == .friends ? "AccentColor" : "ForegroundInactive"))
-					.disabled(page == .friends)
-					Spacer()
+				HStack(spacing: 4) {
+					pageTab(.hosts, "Hosts", "desktopcomputer")
+					pageTab(.friends, "Friends", "person.2.fill")
 				}
-				.padding([.leading, .bottom, .trailing], 4)
-				.background(Color("BackgroundTab")
-					.padding(.top, -8)
-					.shadow(color: Color("Shading"), radius: 4, y: -2)
-					.mask(Rectangle().frame(height: 80).offset(y: -50))
-				)
+				.padding(5)
+				.frame(maxWidth: 380)
+				.background(Color.streamSurface, in: Capsule())
+				.padding(.horizontal)
+				.padding(.bottom, 6)
 				.zIndex(1)
 			}
 			.onAppear(perform: initView)
@@ -439,7 +422,7 @@ struct MainView: View {
 							.padding(.horizontal, 20)
 							.frame(minHeight: 44)
 							.background(Color.white.opacity(0.2))
-							.cornerRadius(8)
+							.cornerRadius(16)
 					}
 					.padding(.top, 4)
 					if SettingsHandler.showConnectionLog {

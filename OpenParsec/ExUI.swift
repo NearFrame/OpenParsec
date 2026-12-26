@@ -1,5 +1,11 @@
 import SwiftUI
 
+extension Color {
+	static let streamMint = Color(red: 0.34, green: 0.91, blue: 0.78)
+	static let streamInk = Color(red: 0.045, green: 0.066, blue: 0.092)
+	static let streamSurface = Color(red: 0.095, green: 0.125, blue: 0.16)
+}
+
 /**
  * Category Title
  *
@@ -15,10 +21,12 @@ struct CatTitle: View {
 	var body: some View {
 		HStack {
 			Text(text)
+				.font(.system(.headline, design: .rounded).bold())
 			Spacer()
 		}
 		.padding(.horizontal)
-		.padding(.vertical, 4)
+		.padding(.top, 14)
+		.padding(.bottom, 4)
 	}
 }
 
@@ -36,9 +44,9 @@ struct CatList<Content: View>: View {
 	}
 
 	var body: some View {
-		VStack(content: content)
-			.padding(.vertical, 10)
-			.background(Rectangle().fill(Color("BackgroundTab")).cornerRadius(10))
+		VStack(spacing: 10, content: content)
+			.padding(.vertical, 16)
+			.background(Color.streamSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
 			.padding(.horizontal)
 	}
 }
@@ -61,7 +69,7 @@ struct CatItem<Content: View>: View {
 	var body: some View {
 		HStack {
 			Text(title)
-				.lineLimit(1)
+				.fixedSize(horizontal: false, vertical: true)
 			Spacer()
 			content()
 		}
@@ -88,7 +96,9 @@ struct CatSlider: View {
 				Text(title)
 					.lineLimit(1)
 				Spacer()
-				Text(String(format: "%.1f", value.wrappedValue))
+				Text(String(format: step < 0.1 ? "%.2f" : "%.1f", value.wrappedValue))
+					.monospacedDigit()
+					.foregroundColor(.streamMint)
 			}
 			Slider(value: value, in: range, step: step)
 		}
