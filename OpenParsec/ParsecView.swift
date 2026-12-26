@@ -6,6 +6,9 @@ import Combine
 
 struct ParsecStatusBar: View {
 	@Binding var showMenu: Bool
+	@State private var monitor = StreamMonitor()
+	@AppStorage("stream.compact") private var compact = false
+	@AppStorage("stream.adaptive") private var adaptive = false
 	@State var metricInfo: String = "Loading..."
 	@State var renderInfo = ""
 	@Binding var showDCAlert: Bool
@@ -57,6 +60,13 @@ struct ParsecStatusBar: View {
 			.zIndex(1)
 			.edgesIgnoringSafeArea(.all)
 
+		}
+		if compact && !monitor.summary.isEmpty && !showMenu {
+			StreamStrip(monitor: monitor)
+				.frame(maxHeight: .infinity, alignment: .top)
+				.padding(.top, SettingsHandler.alwaysShowStatus ? 48 : 2)
+				.zIndex(1.5)
+				.allowsHitTesting(false)
 		}
 		EmptyView()
 			.onReceive(timer) { _ in
@@ -160,6 +170,7 @@ struct ParsecStatusBar: View {
 		}
 
 		if status != PARSEC_OK {
+			monitor = StreamMonitor()
 			liveSince = nil
 			waitingForStream = false
 			ParsecBackgroundManager.shared.onNextFrame = nil
@@ -263,6 +274,18 @@ struct ParsecStatusBar: View {
 			}
 		}
 
+		if (compact || adaptive) && status == PARSEC_OK && !pcs.networkFailure && !isReconnecting && !pipActive && !waitingForStream {
+			let metrics = pcs.`self`.metrics.0
+			let model = DataManager.model
+			let limit = SettingsHandler.bitrate > 0 ? SettingsHandler.bitrate : model.hostDefaultBitrate
+			if let target = monitor.sample(ms: Double(metrics.networkLatency), fps: Double(CParsec.drawRate),
+				mbps: Double(metrics.bitrate), queued: Int(metrics.queuedFrames),
+				current: model.bitrate, limit: limit, adaptive: adaptive) {
+				model.bitrate = target
+				CParsec.updateHostVideoConfig()
+			}
+		}
+
 		if showMenu || SettingsHandler.alwaysShowStatus {
 			let str = String.fromBuffer(&pcs.decoder.0.name.0, length: 16).trimmingCharacters(in: CharacterSet(charactersIn: "\0"))
 			metricInfo = "Decode \(String(format: "%.2f", pcs.`self`.metrics.0.decodeLatency))ms    Encode \(String(format: "%.2f", pcs.`self`.metrics.0.encodeLatency))ms    Network \(String(format: "%.2f", pcs.`self`.metrics.0.networkLatency))ms \(NetworkWatcher.shared.interfaceDescription.capitalized)\(deviceState)    Bitrate \(String(format: "%.2f", pcs.`self`.metrics.0.bitrate))Mbps    Queue \(pcs.`self`.metrics.0.queuedFrames)    Draw \(String(format: "%.0f", CParsec.drawRate))fps \(CParsec.rendererName)    \(DataManager.model.encoderFPS > 0 ? "Host \(DataManager.model.encoderFPS)fps    " : "")\(pcs.decoder.0.h265 ? "H265" : "H264") \(pcs.decoder.0.width)x\(pcs.decoder.0.height) \(pcs.decoder.0.color444 ? "4:4:4" : "4:2:0") \(str)"
@@ -317,6 +340,7 @@ struct ParsecView: View {
 	@State var preferH265: Bool = true
 	@State var isReconnecting: Bool = false
 	@State var connectionLost: Bool = false
+	@State private var adaptiveAtOpen = false
 	@State var showSettings: Bool = false
 	@State var decoderAtOpen: DecoderPref = .h264
 	@State var fpsAtOpen: Int = 0
@@ -813,6 +837,7 @@ struct ParsecView: View {
 		fpsAtOpen = SettingsHandler.preferredFramesPerSecond
 		pipAtOpen = SettingsHandler.enablePiP
 		resolutionAtOpen = SettingsHandler.resolution
+		adaptiveAtOpen = UserDefaults.standard.bool(forKey: "stream.adaptive")
 		bitrateAtOpen = SettingsHandler.bitrate
 		showMenu = false
 		if showKeyboard { toggleKeyboard() }
@@ -846,7 +871,7 @@ struct ParsecView: View {
 			hostConfigChanged = true
 		}
 		if hostConfigChanged { CParsec.updateHostVideoConfig() }
-		if SettingsHandler.bitrate != bitrateAtOpen { applyBitrate() }
+		if SettingsHandler.bitrate != bitrateAtOpen || (adaptiveAtOpen && !UserDefaults.standard.bool(forKey: "stream.adaptive")) { applyBitrate() }
 		if SettingsHandler.preferredFramesPerSecond != fpsAtOpen { parsecViewController.applyFrameRate() }
 		if SettingsHandler.enablePiP != pipAtOpen {
 			ParsecBackgroundManager.shared.reconnectPending = true

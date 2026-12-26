@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		A27110000000000000000001 /* ConnectionAttemptPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27110000000000000000002 /* ConnectionAttemptPolicy.swift */; };
+		341000000000000000000007 /* HUD/StreamMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 341000000000000000000008 /* HUD/StreamMonitor.swift */; };
 		A11000000000000000000001 /* KoreanKeyboardRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11000000000000000000002 /* KoreanKeyboardRouter.swift */; };
 		170E0A772BEF5AFF00B0EA32 /* ParsecViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 170E0A762BEF5AFF00B0EA32 /* ParsecViewController.swift */; };
 		17374D412CB8E35D00EDCEE7 /* KeyCodeTranslators.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17374D402CB8E35500EDCEE7 /* KeyCodeTranslators.swift */; };
@@ -63,6 +64,7 @@
 
 /* Begin PBXFileReference section */
 		A27110000000000000000002 /* ConnectionAttemptPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionAttemptPolicy.swift; sourceTree = "<group>"; };
+		341000000000000000000008 /* HUD/StreamMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HUD/StreamMonitor.swift; sourceTree = "<group>"; };
 		A11000000000000000000002 /* KoreanKeyboardRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KoreanKeyboardRouter.swift; sourceTree = "<group>"; };
 		170E0A762BEF5AFF00B0EA32 /* ParsecViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParsecViewController.swift; sourceTree = "<group>"; };
 		17374D402CB8E35500EDCEE7 /* KeyCodeTranslators.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyCodeTranslators.swift; sourceTree = "<group>"; };
@@ -147,6 +149,7 @@
 			isa = PBXGroup;
 			children = (
 				A27110000000000000000002 /* ConnectionAttemptPolicy.swift */,
+				341000000000000000000008 /* HUD/StreamMonitor.swift */,
 				A11000000000000000000002 /* KoreanKeyboardRouter.swift */,
 				E76224A02F8C017700A2F86F /* ParsecBackgroundManager.swift */,
 				E762250A2F8D0A0000A2F86F /* PictureInPictureManager.swift */,
@@ -295,6 +298,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A27110000000000000000001 /* ConnectionAttemptPolicy.swift in Sources */,
+				341000000000000000000007 /* HUD/StreamMonitor.swift in Sources */,
 				A11000000000000000000001 /* KoreanKeyboardRouter.swift in Sources */,
 				FC16A7AD29A97BDA00BB70A7 /* Shared.swift in Sources */,
 				84480EBE2ADC4FDA007DE5F1 /* GameController.swift in Sources */,
