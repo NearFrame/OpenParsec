@@ -209,7 +209,7 @@ struct HUDEditor: View {
             .clipped()
         }
         .foregroundColor(.white)
-        .tint(.mint)
+        .tint(.hudAccent)
         .sheet(isPresented: $inspecting) { inspector }
         .alert("¿Restaurar el HUD original?", isPresented: $restoring) {
             Button("Restaurar", role: .destructive) { draft = HUDDesign(); selected = "MIRA" }
@@ -225,7 +225,7 @@ struct HUDEditor: View {
             .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.5)
             .frame(width: rect.width, height: rect.height)
             .background(Color(uiColor: HUDItem.colors[item.color]).opacity(0.75), in: shape)
-            .overlay(shape.stroke(selected == id ? Color.mint : .white.opacity(0.6), lineWidth: selected == id ? 3 : 1))
+            .overlay(shape.stroke(selected == id ? Color.hudAccent : .white.opacity(0.6), lineWidth: selected == id ? 3 : 1))
             .opacity(item.opacity)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
@@ -315,7 +315,7 @@ struct HUDEditor: View {
                             ForEach(HUDItem.colors.indices, id: \.self) { index in
                                 Button { current.color.wrappedValue = index } label: {
                                     Circle().fill(Color(uiColor: HUDItem.colors[index])).frame(width: 30, height: 30)
-                                        .overlay(Circle().stroke(index == current.wrappedValue.color ? Color.mint : .gray))
+                                        .overlay(Circle().stroke(index == current.wrappedValue.color ? Color.hudAccent : .gray))
                                 }.buttonStyle(.plain)
                             }
                         }
@@ -344,7 +344,7 @@ struct HUDEditor: View {
         }
         .navigationViewStyle(.stack)
         .preferredColorScheme(.dark)
-        .tint(.mint)
+        .tint(.hudAccent)
     }
 }
 
@@ -379,4 +379,8 @@ struct GamingOptions: View {
         }.padding(.horizontal)
         CatSlider("Sensibilidad de MIRA", value: $speed, in: 0.2...2, step: 0.05)
     }
+}
+
+private extension Color {
+    static let hudAccent = Color(red: 0.82, green: 0.63, blue: 1)
 }

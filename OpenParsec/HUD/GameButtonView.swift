@@ -41,7 +41,7 @@ final class GameButtonView: UILabel {
     }
 
     private func updateAppearance() {
-        backgroundColor = highlightedInput ? .systemMint : (finger == nil ? HUDItem.colors[item.color].withAlphaComponent(item.color == 0 ? 0.48 : 0.8) : .systemBlue)
+        backgroundColor = highlightedInput ? UIColor(red: 0.82, green: 0.63, blue: 1, alpha: 1) : (finger == nil ? HUDItem.colors[item.color].withAlphaComponent(item.color == 0 ? 0.48 : 0.8) : .systemBlue)
         textColor = highlightedInput ? .black : .white
     }
 
