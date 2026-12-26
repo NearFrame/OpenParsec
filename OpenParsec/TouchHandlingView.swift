@@ -27,19 +27,12 @@ class TouchController {
 		let parsecTap = ParsecMouseButton(rawValue: UInt32(typeOfTap))
 
 		if SettingsHandler.cursorMode == .direct {
-			let x = Int32(location.x)
-			let y = Int32(location.y)
-
-			CParsec.sendMouseMessage(parsecTap, x, y, true)
-			DispatchQueue.global().asyncAfter(deadline: .now() + 0.02) {
-				CParsec.sendMouseMessage(parsecTap, x, y, false)
-			}
-
-		} else {
-			CParsec.sendMouseClickMessage(parsecTap, true)
-			DispatchQueue.global().asyncAfter(deadline: .now() + 0.02) {
-				CParsec.sendMouseClickMessage(parsecTap, false)
-			}
+			CParsec.sendMousePosition(Int32(location.x), Int32(location.y))
+		}
+		let source = UUID().uuidString
+		InputStateManager.shared.mouse(parsecTap, down: true, source: source)
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+			InputStateManager.shared.mouse(parsecTap, down: false, source: source)
 		}
 	}
 
