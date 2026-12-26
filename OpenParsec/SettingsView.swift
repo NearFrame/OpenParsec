@@ -90,6 +90,31 @@ struct SettingsView: View {
 										.frame(width: 80)
 								}
 							}
+							CatTitle("Touch HUD")
+							CatList {
+								CatItem("HUD táctil") {
+									Toggle("", isOn: $settings.touchHUDEnabled)
+										.frame(width: 80)
+								}
+								GamingOptions()
+								CatItem("Lado del joystick") {
+									MultiPicker(selection: Binding<String>(
+										get: { SettingsHandler.touchHUDJoystickSide },
+										set: { SettingsHandler.touchHUDJoystickSide = $0 }
+									), options: [
+										Choice("Izquierda", "left"),
+										Choice("Derecha", "right")
+									])
+								}
+								CatSlider("Zona muerta", value: Binding<Double>(
+									get: { SettingsHandler.touchHUDDeadzone },
+									set: { SettingsHandler.touchHUDDeadzone = $0 }
+								), in: 0.0...0.5, step: 0.05)
+								CatSlider("Sensibilidad", value: Binding<Double>(
+									get: { SettingsHandler.touchHUDSensitivity },
+									set: { SettingsHandler.touchHUDSensitivity = $0 }
+								), in: 0.5...2.0, step: 0.1)
+							}
 							CatTitle("Keyboard")
 							CatList {
 								CatItem("Show Keyboard Button") {

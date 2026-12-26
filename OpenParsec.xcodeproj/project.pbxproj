@@ -8,6 +8,11 @@
 
 /* Begin PBXBuildFile section */
 		A27110000000000000000001 /* ConnectionAttemptPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27110000000000000000002 /* ConnectionAttemptPolicy.swift */; };
+		330000000000000000000002 /* HUD/InputStateManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 330000000000000000000001 /* HUD/InputStateManager.swift */; };
+		330000000000000000000004 /* HUD/JoystickView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 330000000000000000000003 /* HUD/JoystickView.swift */; };
+		330000000000000000000006 /* HUD/TouchHUDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 330000000000000000000005 /* HUD/TouchHUDView.swift */; };
+		330000000000000000000007 /* HUD/GameButtonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 330000000000000000000008 /* HUD/GameButtonView.swift */; };
+		340000000000000000000007 /* HUD/HUDEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 340000000000000000000008 /* HUD/HUDEditor.swift */; };
 		A11000000000000000000001 /* KoreanKeyboardRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11000000000000000000002 /* KoreanKeyboardRouter.swift */; };
 		170E0A772BEF5AFF00B0EA32 /* ParsecViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 170E0A762BEF5AFF00B0EA32 /* ParsecViewController.swift */; };
 		17374D412CB8E35D00EDCEE7 /* KeyCodeTranslators.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17374D402CB8E35500EDCEE7 /* KeyCodeTranslators.swift */; };
@@ -63,6 +68,11 @@
 
 /* Begin PBXFileReference section */
 		A27110000000000000000002 /* ConnectionAttemptPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionAttemptPolicy.swift; sourceTree = "<group>"; };
+		330000000000000000000001 /* HUD/InputStateManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HUD/InputStateManager.swift; sourceTree = "<group>"; };
+		330000000000000000000003 /* HUD/JoystickView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HUD/JoystickView.swift; sourceTree = "<group>"; };
+		330000000000000000000005 /* HUD/TouchHUDView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HUD/TouchHUDView.swift; sourceTree = "<group>"; };
+		330000000000000000000008 /* HUD/GameButtonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HUD/GameButtonView.swift; sourceTree = "<group>"; };
+		340000000000000000000008 /* HUD/HUDEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HUD/HUDEditor.swift; sourceTree = "<group>"; };
 		A11000000000000000000002 /* KoreanKeyboardRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KoreanKeyboardRouter.swift; sourceTree = "<group>"; };
 		170E0A762BEF5AFF00B0EA32 /* ParsecViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParsecViewController.swift; sourceTree = "<group>"; };
 		17374D402CB8E35500EDCEE7 /* KeyCodeTranslators.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyCodeTranslators.swift; sourceTree = "<group>"; };
@@ -147,6 +157,11 @@
 			isa = PBXGroup;
 			children = (
 				A27110000000000000000002 /* ConnectionAttemptPolicy.swift */,
+				330000000000000000000001 /* HUD/InputStateManager.swift */,
+				330000000000000000000003 /* HUD/JoystickView.swift */,
+				330000000000000000000005 /* HUD/TouchHUDView.swift */,
+				330000000000000000000008 /* HUD/GameButtonView.swift */,
+				340000000000000000000008 /* HUD/HUDEditor.swift */,
 				A11000000000000000000002 /* KoreanKeyboardRouter.swift */,
 				E76224A02F8C017700A2F86F /* ParsecBackgroundManager.swift */,
 				E762250A2F8D0A0000A2F86F /* PictureInPictureManager.swift */,
@@ -295,6 +310,11 @@
 			buildActionMask = 2147483647;
 			files = (
 				A27110000000000000000001 /* ConnectionAttemptPolicy.swift in Sources */,
+				330000000000000000000002 /* HUD/InputStateManager.swift in Sources */,
+				330000000000000000000004 /* HUD/JoystickView.swift in Sources */,
+				330000000000000000000006 /* HUD/TouchHUDView.swift in Sources */,
+				330000000000000000000007 /* HUD/GameButtonView.swift in Sources */,
+				340000000000000000000007 /* HUD/HUDEditor.swift in Sources */,
 				A11000000000000000000001 /* KoreanKeyboardRouter.swift in Sources */,
 				FC16A7AD29A97BDA00BB70A7 /* Shared.swift in Sources */,
 				84480EBE2ADC4FDA007DE5F1 /* GameController.swift in Sources */,
