@@ -1,9 +1,12 @@
 import SwiftUI
 
 extension Color {
-	static let streamMint = Color(red: 0.34, green: 0.91, blue: 0.78)
-	static let streamInk = Color(red: 0.045, green: 0.066, blue: 0.092)
-	static let streamSurface = Color(red: 0.095, green: 0.125, blue: 0.16)
+	static let streamViolet = Color(red: 0.55, green: 0.22, blue: 1)
+	static let streamPink = Color(red: 0.90, green: 0.23, blue: 0.98)
+	static let streamBlue = Color(red: 0.20, green: 0.24, blue: 1)
+	static let streamAccent = Color(red: 0.82, green: 0.63, blue: 1)
+	static let streamInk = Color(red: 0.052, green: 0.038, blue: 0.10)
+	static let streamSurface = Color(red: 0.122, green: 0.094, blue: 0.20)
 }
 
 /**
@@ -98,7 +101,7 @@ struct CatSlider: View {
 				Spacer()
 				Text(String(format: step < 0.1 ? "%.2f" : "%.1f", value.wrappedValue))
 					.monospacedDigit()
-					.foregroundColor(.streamMint)
+					.foregroundColor(.streamAccent)
 			}
 			Slider(value: value, in: range, step: step)
 		}
@@ -267,5 +270,128 @@ struct ExUI_Previews: PreviewProvider {
 		.background(Rectangle().fill(Color("BackgroundGray")).edgesIgnoringSafeArea(.all))
 		.foregroundColor(Color("Foreground"))
 		.colorScheme(appScheme)
+	}
+}
+
+struct ConnectionOverlay: View {
+	enum Phase: String {
+		case connecting = "Connecting"
+		case approval = "Waiting for approval"
+		case retry = "Trying again"
+		case offline = "No network connection"
+		case lost = "Connection lost"
+		case starting = "Starting stream"
+		case reconnecting = "Reconnecting"
+
+		var detail: String {
+			switch self {
+			case .connecting: return "Requesting a connection to the host."
+			case .approval: return "Someone on the host needs to accept your request."
+			case .retry: return "The first attempt failed. Retrying once."
+			case .offline: return "OpenParsec will reconnect when you’re back online."
+			case .lost: return "Checking the connection to the host."
+			case .starting: return "Connected. Waiting for the first frame."
+			case .reconnecting: return "Restoring your session."
+			}
+		}
+
+		var initial: Bool { self == .connecting || self == .approval || self == .retry }
+	}
+
+	let host: String
+	let phase: Phase
+	let showLog: Bool
+	let cancel: () -> Void
+	@State private var expanded = false
+	@State private var started = Date()
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	@Environment(\.dynamicTypeSize) private var typeSize
+
+	private func emblem(_ diameter: CGFloat) -> some View {
+		ZStack {
+			Circle().fill(Color.streamViolet.opacity(0.24)).blur(radius: 24)
+			Circle().stroke(Color.streamAccent.opacity(0.16), lineWidth: 2)
+			TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || phase == .offline)) { time in
+				let elapsed = time.date.timeIntervalSince(started)
+				Circle().trim(from: 0, to: 0.72)
+					.stroke(AngularGradient(colors: [.clear, .streamBlue, .streamViolet, .streamPink, .streamAccent], center: .center, startAngle: .zero, endAngle: .degrees(260)), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+					.rotationEffect(.degrees(reduceMotion || phase == .offline ? -90 : elapsed * 165))
+			}
+			if phase == .offline {
+				Image(systemName: "wifi.slash").font(.largeTitle).foregroundColor(.streamAccent)
+			} else {
+				Image("IconTransparent").resizable().scaledToFit().padding(3)
+			}
+		}
+		.frame(width: diameter, height: diameter)
+		.accessibilityHidden(true)
+	}
+
+	private var status: some View {
+		VStack(spacing: 10) {
+			if !host.isEmpty {
+				Label(host, systemImage: "desktopcomputer")
+					.font(.subheadline.weight(.semibold)).foregroundColor(.streamAccent)
+					.lineLimit(2).truncationMode(.middle)
+			}
+			Text(phase.rawValue)
+				.font(.system(.title, design: .rounded).bold())
+				.fixedSize(horizontal: false, vertical: true)
+			Text(phase.detail)
+				.font(.subheadline).foregroundColor(.white.opacity(0.75))
+				.fixedSize(horizontal: false, vertical: true)
+			TimelineView(.periodic(from: started, by: 1)) { time in
+				let seconds = max(0, Int(time.date.timeIntervalSince(started)))
+				Text(String(format: "%02d:%02d", seconds / 60, seconds % 60))
+					.font(.system(.footnote, design: .monospaced)).foregroundColor(.streamAccent)
+					.accessibilityLabel("Elapsed time")
+					.accessibilityValue("\(seconds) seconds")
+			}
+		}
+		.multilineTextAlignment(.center)
+	}
+
+	var body: some View {
+		GeometryReader { geo in
+			let wide = geo.size.width >= 550 && geo.size.width > geo.size.height && !typeSize.isAccessibilitySize
+			let short = geo.size.height < 450
+			ZStack {
+				Color.streamInk.opacity(0.97).ignoresSafeArea()
+				RadialGradient(colors: [.streamViolet.opacity(0.20), .clear], center: .center, startRadius: 0, endRadius: 410)
+					.ignoresSafeArea()
+				ScrollView(showsIndicators: false) {
+					VStack(spacing: short ? 14 : 24) {
+						if wide {
+							HStack(spacing: 32) {
+								emblem(short ? 94 : 126)
+								status.frame(maxWidth: 330)
+							}
+						} else {
+							emblem(short ? 72 : 116)
+							status.frame(maxWidth: 340)
+						}
+						Button(action: cancel) {
+							Text(phase.initial ? "Cancel" : "Close")
+								.font(.headline)
+								.frame(maxWidth: 240, minHeight: 48)
+								.background(Color.white.opacity(0.08), in: Capsule())
+								.overlay(Capsule().stroke(Color.streamAccent.opacity(0.4)))
+						}
+						if showLog {
+							Button { expanded.toggle() } label: {
+								Label("Connection log", systemImage: expanded ? "chevron.up" : "chevron.down")
+									.font(.footnote.weight(.medium)).foregroundColor(.streamAccent)
+									.frame(minHeight: 44)
+							}
+							if expanded { ConnectionLogPanel() }
+						}
+					}
+					.padding(.horizontal, 20).padding(.vertical, short ? 10 : 24)
+					.frame(maxWidth: .infinity, minHeight: geo.size.height)
+				}
+			}
+		}
+		.foregroundColor(.white)
+		.accessibilityAddTraits(.isModal)
 	}
 }

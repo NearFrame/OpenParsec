@@ -60,7 +60,7 @@ struct SettingsView: View {
 							Text("Settings").font(.system(.title2, design: .rounded).bold())
 							Spacer()
 							Button("Done", action: saveAndExit)
-								.foregroundColor(.streamMint)
+								.foregroundColor(.streamAccent)
 								.font(.headline)
 								.frame(minHeight: 44)
 						}
@@ -76,8 +76,8 @@ struct SettingsView: View {
 					.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
 					.padding(10)
 					.foregroundColor(.white)
-					.tint(.streamMint)
-					.toggleStyle(SwitchToggleStyle(tint: .streamMint))
+					.tint(.streamAccent)
+					.toggleStyle(SwitchToggleStyle(tint: .streamAccent))
 				}
 			}
 			.preferredColorScheme(appScheme)
@@ -276,7 +276,7 @@ struct SettingsView: View {
 				CatItem("Connection Log") {
 					Button(action: shareConnectionLog) {
 						Text("Share")
-							.foregroundColor(Color.streamMint)
+							.foregroundColor(Color.streamAccent)
 					}
 				}
 			}

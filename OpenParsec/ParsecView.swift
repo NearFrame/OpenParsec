@@ -368,46 +368,12 @@ struct ParsecView: View {
 			ParsecStatusBar(showMenu: $showMenu, showDCAlert: $showDCAlert, DCAlertText: $DCAlertText, parsecViewController: parsecViewController, isReconnecting: $isReconnecting, connectionLost: $connectionLost, waitingForNetwork: $waitingForNetwork, waitingForStream: $waitingForStream, onSilentDisconnect: { disconnect() })
 
 			if isReconnecting || connectionLost || waitingForNetwork {
-				VStack(spacing: 12) {
-					VStack(spacing: 12) {
-						if waitingForNetwork {
-							Image(systemName: "wifi.slash")
-								.font(.system(size: 34, weight: .medium))
-								.foregroundColor(.white)
-						} else {
-							ActivityIndicator(isAnimating: .constant(true), style: .large, tint: .white)
-						}
-						Text(overlayTitle)
-							.font(.system(size: 16, weight: .medium))
-							.foregroundColor(.white)
-							.id(waitingForStream)
-							.transition(.opacity)
-						if waitingForNetwork {
-							Text("OpenParsec will reconnect when you're back online")
-								.font(.system(size: 13))
-								.foregroundColor(.white)
-								.opacity(0.7)
-						}
-						Button(action: { disconnect() }) {
-							Text("Close")
-								.font(.system(size: 15, weight: .semibold))
-								.foregroundColor(.white)
-								.padding(.horizontal, 20)
-								.frame(minHeight: 44)
-								.background(Color.white.opacity(0.2))
-								.cornerRadius(8)
-						}
-						.padding(.top, 4)
-					}
-					.padding(.horizontal, 24)
-					.padding(.vertical, 20)
-					.background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.75)))
-					if settingsStore.showConnectionLog {
-						ConnectionLogPanel()
-					}
-				}
-				.frame(maxWidth: .infinity, maxHeight: .infinity)
-				.background(Color.black.opacity(0.6))
+				ConnectionOverlay(
+					host: ParsecBackgroundManager.shared.lastHostname ?? "",
+					phase: recoveryPhase,
+					showLog: settingsStore.showConnectionLog,
+					cancel: { disconnect() }
+				)
 				.transition(.asymmetric(insertion: .identity, removal: .opacity))
 				.zIndex(10)
 			}
@@ -562,12 +528,12 @@ struct ParsecView: View {
 
 	private func sessionRow(_ title: LocalizedStringKey, _ icon: String, _ value: String? = nil, picker: Bool = false) -> some View {
 		HStack(spacing: 10) {
-			Image(systemName: icon).frame(width: 22).foregroundColor(.streamMint)
+			Image(systemName: icon).frame(width: 22).foregroundColor(.streamAccent)
 			Text(title).foregroundColor(.white).multilineTextAlignment(.leading)
 			Spacer(minLength: 2)
 			if let value {
 				Text(value).font(.footnote.bold()).monospacedDigit()
-					.foregroundColor(value == "OFF" ? .white.opacity(0.65) : .streamMint)
+					.foregroundColor(value == "OFF" ? .white.opacity(0.65) : .streamAccent)
 			}
 			if picker { Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundColor(.gray) }
 		}
@@ -679,17 +645,10 @@ struct ParsecView: View {
 		.padding(.horizontal)
 	}
 
-	var overlayTitle: String {
-		if waitingForNetwork {
-			return "No network connection"
-		}
-		if !isReconnecting {
-			return "Connection lost..."
-		}
-		if waitingForStream {
-			return "Reconnected, waiting for the stream..."
-		}
-		return ParsecBackgroundManager.shared.lastHostname.map { "Reconnecting to \($0)..." } ?? "Reconnecting..."
+	private var recoveryPhase: ConnectionOverlay.Phase {
+		if waitingForNetwork { return .offline }
+		if !isReconnecting { return .lost }
+		return waitingForStream ? .starting : .reconnecting
 	}
 
 	func post() {
