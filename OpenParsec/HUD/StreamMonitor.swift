@@ -60,7 +60,7 @@ struct StreamStrip: View {
                     let point = CGPoint(x: x * size.width, y: (1 - value / scale) * size.height)
                     if index == 0 { line.move(to: point) } else { line.addLine(to: point) }
                 }
-                context.stroke(line, with: .color(.mint), lineWidth: 1.5)
+                context.stroke(line, with: .color(.metricsAccent), lineWidth: 1.5)
             }
             .frame(width: 66, height: 16)
             .accessibilityLabel("Latencia de los últimos 30 segundos")
@@ -91,7 +91,7 @@ struct StreamOptions: View {
                 Button("Ahorro · 30 FPS / 5 Mbps") { apply(30, 5) }
             } label: {
                 Label("Aplicar preajuste de vídeo", systemImage: "slider.horizontal.3")
-                    .foregroundColor(.mint).frame(maxWidth: .infinity, alignment: .leading)
+                    .foregroundColor(.metricsAccent).frame(maxWidth: .infinity, alignment: .leading)
             }
             Toggle("FPS, latencia y bitrate", isOn: $compact)
             Toggle("Bitrate adaptativo", isOn: $adaptive)
@@ -101,4 +101,8 @@ struct StreamOptions: View {
             }
         }.padding(.horizontal)
     }
+}
+
+private extension Color {
+    static let metricsAccent = Color(red: 0.82, green: 0.63, blue: 1)
 }
