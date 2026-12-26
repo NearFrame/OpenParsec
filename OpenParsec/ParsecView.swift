@@ -306,7 +306,7 @@ struct ParsecView: View {
 	@State var hint: String?
 	@State var showMenu: Bool = false
 	@State var menuRowsHeight: CGFloat = 0
-	@ScaledMetric var menuWidth: CGFloat = 230
+	@ScaledMetric var menuWidth: CGFloat = 298
 	@AppStorage("menuSwipeHintShown") var menuSwipeHintShown: Bool = false
 
 	@State var showKeyboard: Bool = false
@@ -368,46 +368,12 @@ struct ParsecView: View {
 			ParsecStatusBar(showMenu: $showMenu, showDCAlert: $showDCAlert, DCAlertText: $DCAlertText, parsecViewController: parsecViewController, isReconnecting: $isReconnecting, connectionLost: $connectionLost, waitingForNetwork: $waitingForNetwork, waitingForStream: $waitingForStream, onSilentDisconnect: { disconnect() })
 
 			if isReconnecting || connectionLost || waitingForNetwork {
-				VStack(spacing: 12) {
-					VStack(spacing: 12) {
-						if waitingForNetwork {
-							Image(systemName: "wifi.slash")
-								.font(.system(size: 34, weight: .medium))
-								.foregroundColor(.white)
-						} else {
-							ActivityIndicator(isAnimating: .constant(true), style: .large, tint: .white)
-						}
-						Text(overlayTitle)
-							.font(.system(size: 16, weight: .medium))
-							.foregroundColor(.white)
-							.id(waitingForStream)
-							.transition(.opacity)
-						if waitingForNetwork {
-							Text("OpenParsec will reconnect when you're back online")
-								.font(.system(size: 13))
-								.foregroundColor(.white)
-								.opacity(0.7)
-						}
-						Button(action: { disconnect() }) {
-							Text("Close")
-								.font(.system(size: 15, weight: .semibold))
-								.foregroundColor(.white)
-								.padding(.horizontal, 20)
-								.frame(minHeight: 44)
-								.background(Color.white.opacity(0.2))
-								.cornerRadius(8)
-						}
-						.padding(.top, 4)
-					}
-					.padding(.horizontal, 24)
-					.padding(.vertical, 20)
-					.background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.75)))
-					if settingsStore.showConnectionLog {
-						ConnectionLogPanel()
-					}
-				}
-				.frame(maxWidth: .infinity, maxHeight: .infinity)
-				.background(Color.black.opacity(0.6))
+				ConnectionOverlay(
+					host: ParsecBackgroundManager.shared.lastHostname ?? "",
+					phase: recoveryPhase,
+					showLog: settingsStore.showConnectionLog,
+					cancel: { disconnect() }
+				)
 				.transition(.asymmetric(insertion: .identity, removal: .opacity))
 				.zIndex(10)
 			}
@@ -560,21 +526,33 @@ struct ParsecView: View {
 
 	}
 
+	private func sessionRow(_ title: LocalizedStringKey, _ icon: String, _ value: String? = nil, picker: Bool = false) -> some View {
+		HStack(spacing: 10) {
+			Image(systemName: icon).frame(width: 22).foregroundColor(.streamAccent)
+			Text(title).foregroundColor(.white).multilineTextAlignment(.leading)
+			Spacer(minLength: 2)
+			if let value {
+				Text(value).font(.footnote.bold()).monospacedDigit()
+					.foregroundColor(value == "OFF" ? .white.opacity(0.65) : .streamAccent)
+			}
+			if picker { Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundColor(.gray) }
+		}
+		.font(.subheadline.weight(.medium))
+		.padding(.horizontal, 12)
+		.frame(maxWidth: .infinity, minHeight: 44)
+		.background(Color.streamSurface, in: RoundedRectangle(cornerRadius: 11))
+		.contentShape(Rectangle())
+	}
+
 	var menuPanel: some View {
 		VStack(spacing: 3) {
 			ScrollView {
 				VStack(spacing: 3) {
 					Button(action: disableOverlay) {
-						Text("Hide Buttons")
-							.padding(8)
-							.frame(maxWidth: .infinity)
-							.multilineTextAlignment(.center)
+						sessionRow("Hide Buttons", "eye.slash")
 					}
 					Button(action: toggleMute) {
-						Text("Sound: \(muted ? "OFF" : "ON")")
-							.padding(8)
-							.frame(maxWidth: .infinity)
-							.multilineTextAlignment(.center)
+						sessionRow("Sound", muted ? "speaker.slash" : "speaker.wave.2", muted ? "OFF" : "ON")
 					}
 					Menu {
 						ForEach(resolutions, id: \.self) { resolution in
@@ -589,10 +567,7 @@ struct ParsecView: View {
 							}
 						}
 					} label: {
-						Text("Resolution")
-							.padding(8)
-							.frame(maxWidth: .infinity)
-							.multilineTextAlignment(.center)
+						sessionRow("Resolution", "display", "\(dataModel.resolutionX)×\(dataModel.resolutionY)", picker: true)
 					}
 					Menu {
 						Button(action: {
@@ -616,10 +591,7 @@ struct ParsecView: View {
 							}
 						}
 					} label: {
-						Text("Bitrate")
-							.padding(8)
-							.frame(maxWidth: .infinity)
-							.multilineTextAlignment(.center)
+						sessionRow("Bitrate", "speedometer", settingsStore.bitrate == 0 ? "Auto" : "\(settingsStore.bitrate) Mbps", picker: true)
 					}
 					if DataManager.model.displayConfigs.count > 1 {
 						Menu {
@@ -632,36 +604,21 @@ struct ParsecView: View {
 								}
 							}
 						} label: {
-							Text("Switch Display")
-								.padding(8)
-								.frame(maxWidth: .infinity)
-								.multilineTextAlignment(.center)
+							sessionRow("Switch Display", "rectangle.on.rectangle", picker: true)
 						}
 					}
 
 					Button(action: toggleConstantFps) {
-						Text("Constant Frame Rate: \(dataModel.constantFps ? "ON" : "OFF")")
-							.padding(8)
-							.frame(maxWidth: .infinity)
-							.multilineTextAlignment(.center)
+						sessionRow("Constant Frame Rate", "metronome", dataModel.constantFps ? "ON" : "OFF")
 					}
 					Button(action: toggleZoom) {
-						Text("Pinch to Zoom: \(zoomEnabled ? "ON" : "OFF")")
-							.padding(8)
-							.frame(maxWidth: .infinity)
-							.multilineTextAlignment(.center)
+						sessionRow("Pinch to Zoom", "arrow.up.left.and.arrow.down.right", zoomEnabled ? "ON" : "OFF")
 					}
 					Button(action: toggleTouchMode) {
-						Text("Touch Mode: \(settingsStore.cursorMode == .direct ? "Direct" : "Touchpad")")
-							.padding(8)
-							.frame(maxWidth: .infinity)
-							.multilineTextAlignment(.center)
+						sessionRow("Touch Mode", "hand.tap", settingsStore.cursorMode == .direct ? "Direct" : "Touchpad")
 					}
 					Button(action: openSettings) {
-						Text("Settings")
-							.padding(8)
-							.frame(maxWidth: .infinity)
-							.multilineTextAlignment(.center)
+						sessionRow("Settings", "gearshape")
 					}
 				}
 				.background(GeometryReader { proxy in
@@ -670,38 +627,28 @@ struct ParsecView: View {
 			}
 			.frame(maxHeight: menuRowsHeight)
 			.onPreferenceChange(MenuRowsHeightKey.self) { menuRowsHeight = $0 }
-			Rectangle()
-				.fill(Color("Foreground"))
-				.opacity(0.25)
-				.frame(height: 1)
-			Button(action: { disconnect()}) {
-				Text("Disconnect")
-					.fontWeight(.semibold)
-					.foregroundColor(.red)
-					.padding(8)
-					.frame(maxWidth: .infinity)
-					.multilineTextAlignment(.center)
+			Divider().background(Color.white.opacity(0.25))
+			Button(action: { disconnect() }) {
+				Label("Disconnect", systemImage: "power")
+					.font(.headline)
+					.foregroundColor(Color(red: 1, green: 0.48, blue: 0.46))
+					.frame(maxWidth: .infinity, minHeight: 44)
+					.contentShape(Rectangle())
 			}
 		}
-		.background(Rectangle().fill(Color("BackgroundPrompt")))
-		.foregroundColor(Color("Foreground"))
+		.padding(8)
 		.frame(maxWidth: menuWidth)
-		.cornerRadius(8)
+		.background(Color.streamInk.opacity(0.97))
+		.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+		.overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.white.opacity(0.14)))
+		.shadow(color: .black.opacity(0.32), radius: 14, y: 6)
 		.padding(.horizontal)
-		// .edgesIgnoringSafeArea(.all)
 	}
 
-	var overlayTitle: String {
-		if waitingForNetwork {
-			return "No network connection"
-		}
-		if !isReconnecting {
-			return "Connection lost..."
-		}
-		if waitingForStream {
-			return "Reconnected, waiting for the stream..."
-		}
-		return ParsecBackgroundManager.shared.lastHostname.map { "Reconnecting to \($0)..." } ?? "Reconnecting..."
+	private var recoveryPhase: ConnectionOverlay.Phase {
+		if waitingForNetwork { return .offline }
+		if !isReconnecting { return .lost }
+		return waitingForStream ? .starting : .reconnecting
 	}
 
 	func post() {

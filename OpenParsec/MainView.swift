@@ -54,283 +54,261 @@ struct MainView: View {
 		self.controller = controller
 	}
 
+	private func pageTab(_ target: Page, _ title: LocalizedStringKey, _ icon: String) -> some View {
+		Button {
+			page = target
+		} label: {
+			Label(title, systemImage: icon)
+				.font(.system(.subheadline, design: .rounded).bold())
+				.frame(maxWidth: .infinity, minHeight: 44)
+				.foregroundColor(page == target ? .streamInk : .white.opacity(0.75))
+				.background(page == target ? Color.streamAccent : .clear, in: Capsule())
+		}
+		.accessibilityAddTraits(page == target ? .isSelected : [])
+	}
+
+	private var navigationBar: some View {
+		HStack(spacing: 2) {
+			Image("IconTransparent").resizable().scaledToFit().frame(width: 40, height: 40).accessibilityHidden(true)
+			Text("OpenParsec")
+				.font(.system(.headline, design: .rounded).bold())
+				.lineLimit(1).minimumScaleFactor(0.7)
+				.padding(.leading, 1)
+			Spacer(minLength: 0)
+			if page == .hosts {
+				Button(action: refreshHosts) {
+					ZStack {
+						if isRefreshing { ProgressView().tint(.streamAccent) }
+						else { Image(systemName: "arrow.clockwise") }
+					}.frame(width: 44, height: 44)
+				}
+				.disabled(isRefreshing)
+				.accessibilityLabel("Refresh hosts")
+			}
+			Button {
+				withAnimation(.easeInOut(duration: 0.24)) { inSettings = true }
+			} label: {
+				Image(systemName: "gearshape").frame(width: 44, height: 44)
+			}.accessibilityLabel("Settings")
+			Menu {
+				Button(role: .destructive) { showLogoutAlert = true } label: {
+					Label("Logout", systemImage: "rectangle.portrait.and.arrow.right")
+				}
+			} label: {
+				Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+			}
+			.accessibilityLabel("Account")
+			.alert(isPresented: $showLogoutAlert) {
+				Alert(title: Text("Are you sure you want to logout?"), primaryButton: .destructive(Text("Logout"), action: logout), secondaryButton: .cancel(Text("Cancel")))
+			}
+		}
+		.foregroundColor(.white)
+		.padding(.leading, 9).padding(.trailing, 6)
+		.frame(maxWidth: 1152)
+	}
+
+	private var tabs: some View {
+		HStack(spacing: 4) {
+			pageTab(.hosts, "Hosts", "desktopcomputer")
+			pageTab(.friends, "Friends", "person.2.fill")
+		}
+		.padding(4)
+		.frame(maxWidth: 354)
+		.background(Color.streamSurface, in: Capsule())
+	}
+
+	private func notice(_ message: String, _ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+		HStack(spacing: 12) {
+			Image(systemName: "exclamationmark.triangle").foregroundColor(.orange)
+			Text(message).font(.subheadline)
+			Spacer(minLength: 0)
+			Button(action: action) { Text(title).bold().foregroundColor(.streamAccent).frame(minHeight: 44) }
+		}
+		.padding(.horizontal, 14).padding(.vertical, 4)
+		.background(Color.streamSurface, in: RoundedRectangle(cornerRadius: 14))
+	}
+
+	private func owner(_ host: IdentifiableHostInfo) -> some View {
+		HStack(spacing: 7) {
+			URLImage(url: URL(string: "https://parsecusercontent.com/cors-resize-image/w=64,h=64,fit=crop,background=white,q=90,f=jpeg/avatars/\(host.user.id)/avatar"),
+				output: { $0.resizable().scaledToFill() },
+				placeholder: { Image(systemName: "person.crop.circle.fill").resizable() })
+				.frame(width: 20, height: 20).clipShape(Circle()).id(host.user.id)
+			Text("\(host.user.name)#\(String(host.user.id))").lineLimit(1).truncationMode(.middle)
+			if host.connections > 0 {
+				Label(String(host.connections), systemImage: "person.2.fill").fixedSize()
+			}
+		}
+		.font(.caption.weight(.medium))
+		.foregroundColor(.white.opacity(0.8))
+	}
+
+	private func featured(_ host: IdentifiableHostInfo?, name: String, recent: Bool, compact: Bool) -> some View {
+		VStack(spacing: 0) {
+			VStack(alignment: .leading, spacing: compact ? 4 : 8) {
+				HStack {
+					Label(recent ? "Last connected" : "Host", systemImage: recent ? "clock.arrow.circlepath" : "desktopcomputer")
+						.font(.caption.bold()).textCase(.uppercase)
+						.foregroundColor(.streamAccent)
+					Spacer()
+					if recent {
+						Button(action: clearLastHost) {
+							Image(systemName: "xmark").font(.caption.bold())
+								.frame(width: 28, height: 28).background(.black.opacity(0.4), in: Circle())
+								.frame(width: 44, height: 44).contentShape(Rectangle())
+						}.accessibilityLabel("Forget last connection")
+					}
+				}
+				.frame(minHeight: 44)
+				if !compact { Spacer(minLength: 36) }
+				Text(name).font(.system(compact ? .title2 : .largeTitle, design: .rounded).bold())
+					.lineLimit(2).minimumScaleFactor(0.7).truncationMode(.middle)
+				if let host { owner(host) }
+				Button {
+					if recent { reconnectLastHost() }
+					else if let host { connectTo(host) }
+				} label: {
+					Label(recent ? "Reconnect" : "Connect", systemImage: "play.fill")
+						.font(.headline).foregroundColor(.streamInk)
+						.frame(maxWidth: .infinity, minHeight: compact ? 44 : 50)
+						.background(Color.streamAccent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+				}
+				.padding(.top, compact ? 2 : 10)
+			}
+			.padding(.horizontal, compact ? 16 : 20)
+			.padding(.top, 4).padding(.bottom, compact ? 12 : 18)
+			.background(HostLandscape())
+			if recent {
+				Toggle("Reconnect on app launch", isOn: Binding(
+					get: { SettingsHandler.autoConnectOnLaunch },
+					set: { SettingsHandler.autoConnectOnLaunch = $0 }
+				))
+				.font(.subheadline).tint(.streamAccent)
+				.padding(.horizontal, 18).padding(.vertical, compact ? 6 : 10)
+			}
+		}
+		.foregroundColor(.white)
+		.background(Color.streamSurface)
+		.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+		.overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.12)))
+		.contextMenu { copyName(name) }
+	}
+
+	private func copyName(_ name: String) -> some View {
+		Button { UIPasteboard.general.string = name } label: {
+			Label("Copy Name", systemImage: "doc.on.doc")
+		}
+	}
+
+	private func hostRow(_ host: IdentifiableHostInfo) -> some View {
+		Button { connectTo(host) } label: {
+			HStack(spacing: 12) {
+				Image(systemName: "desktopcomputer")
+					.font(.title3).foregroundColor(.streamAccent)
+					.frame(width: 44, height: 44)
+					.background(Color.streamAccent.opacity(0.09), in: RoundedRectangle(cornerRadius: 13))
+				VStack(alignment: .leading, spacing: 6) {
+					Text(host.hostname).font(.system(.headline, design: .rounded).bold())
+						.lineLimit(2).truncationMode(.middle)
+					owner(host)
+				}
+				Spacer(minLength: 0)
+				Image(systemName: "arrow.up.right").font(.headline).foregroundColor(.streamAccent)
+			}
+			.padding(15).frame(maxWidth: .infinity, alignment: .leading)
+			.background(Color.streamSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+		}
+		.buttonStyle(.plain)
+		.accessibilityHint("Connect")
+		.contextMenu { copyName(host.hostname) }
+	}
+
+	private func otherHosts(_ list: [IdentifiableHostInfo]) -> some View {
+		VStack(alignment: .leading, spacing: 12) {
+			Text("Other hosts").font(.system(.headline, design: .rounded).bold()).padding(.leading, 4)
+			LazyVStack(spacing: 10) {
+				ForEach(list) { hostRow($0) }
+			}
+		}
+	}
+
+	private func hostBrowser(width: CGFloat, compact: Bool) -> some View {
+		let recent = lastHostShown != nil
+		let current = recent ? hosts.first { $0.id == ParsecBackgroundManager.shared.lastPeerId } : hosts.first
+		let others = hosts.filter { $0.id != current?.id }
+		let wide = width >= 670 && !others.isEmpty && !typeSize.isAccessibilitySize
+		return ScrollView {
+			VStack(alignment: .leading, spacing: compact ? 10 : 18) {
+				HStack(alignment: .firstTextBaseline) {
+					Text(hostCountStr).font(.system(compact ? .headline : .title2, design: .rounded).bold())
+					Spacer(minLength: 8)
+					Text(isRefreshing ? "Refreshing hosts..." : refreshTime)
+						.font(.caption).foregroundColor(.white.opacity(0.65))
+						.multilineTextAlignment(.trailing)
+				}
+				if sessionExpired { notice("Your Parsec session expired", "Sign In", action: logout) }
+				else if let refreshError { notice(refreshError, "Retry", action: refreshHosts) }
+				if let name = current?.hostname ?? lastHostShown {
+					if wide {
+						HStack(alignment: .top, spacing: 22) {
+							featured(current, name: name, recent: recent, compact: compact)
+								.frame(width: min(480, (width - 64) * 0.48))
+							otherHosts(others)
+						}
+					} else {
+						featured(current, name: name, recent: recent, compact: compact)
+						if !others.isEmpty { otherHosts(others) }
+					}
+				} else if !sessionExpired && refreshError == nil {
+					VStack(spacing: 14) {
+						Image(systemName: "display").font(.system(size: 44)).foregroundColor(.streamAccent)
+						if isRefreshing { ProgressView().tint(.streamAccent) }
+						else {
+							Text("No hosts found").font(.headline)
+							Button(action: refreshHosts) { Label("Refresh", systemImage: "arrow.clockwise").frame(minHeight: 44) }
+								.foregroundColor(.streamAccent)
+						}
+					}.frame(maxWidth: .infinity).padding(.vertical, 48)
+				}
+			}
+			.frame(maxWidth: wide ? 1080 : 560)
+			.padding(.horizontal, 18).padding(.top, compact ? 4 : 16).padding(.bottom, 22)
+			.frame(maxWidth: .infinity)
+		}
+		.foregroundColor(.white)
+	}
+
+	@Environment(\.dynamicTypeSize) private var typeSize
+
 	var body: some View {
 		ZStack {
-			// Background
-			Rectangle()
-				.fill(Color("BackgroundTab"))
-				.edgesIgnoringSafeArea(.all)
-			Rectangle()
-				.fill(Color("BackgroundGray"))
-				.padding(.vertical, 52)
-
-			// Main controls
-			VStack {
-				// Navigation controls
-				HStack {
-					Button(action: { showLogoutAlert = true }, label: { Image("SymbolExit").scaleEffect(x: -1) })
-						.padding()
-						.alert(isPresented: $showLogoutAlert) {
-							Alert(title: Text("Are you sure you want to logout?"), primaryButton: .destructive(Text("Logout"), action: logout), secondaryButton: .cancel(Text("Cancel")))
-						}
-//					Button(action: {
-//						if let c = controller
-//						{
-//							c.setView(.test)
-//
-//						}
-//						
-//					}, label: {
-//						Text("Show TestView")
-//					})
-
-					Spacer()
-					HStack {
-						if page == .hosts {
-							// Probably not the best solution for equal spacing, but I don't know how to do math properly in SwiftUI. Please send me an issue if you have a better solution.
-							Image(systemName: "arrow.clockwise")
-								.padding(4)
-								.opacity(0)
-
-							Text(hostCountStr)
-								.multilineTextAlignment(.center)
-								.foregroundColor(Color("Foreground"))
-								.font(.system(size: 20, weight: .medium))
-							Button(action: refreshHosts, label: { Image(systemName: "arrow.clockwise") })
-								.padding(4)
-								.disabled(isRefreshing)
-								.opacity(isRefreshing ? 0.4 : 1)
-						} else if page == .friends {
-							Text(friendCountStr)
-								.multilineTextAlignment(.center)
-								.foregroundColor(Color("Foreground"))
-								.font(.system(size: 20, weight: .medium))
-						}
+			LinearGradient(colors: [.streamSurface, .streamInk, .streamInk], startPoint: .topLeading, endPoint: .bottomTrailing)
+				.ignoresSafeArea()
+			GeometryReader { geo in
+				let compact = geo.size.height < 480
+				let inline = geo.size.width >= 600 && !typeSize.isAccessibilitySize
+				VStack(spacing: 0) {
+					HStack(spacing: 0) {
+						navigationBar
+						if inline { tabs.frame(width: min(330, geo.size.width * 0.45)).padding(.trailing, 16) }
 					}
-					Spacer()
-					Button(action: { withAnimation(.easeInOut(duration: 0.24)) { inSettings = true } }, label: { Image(systemName: "gear") })
-						.padding()
-				}
-				.foregroundColor(Color("AccentColor"))
-				.background(Color("BackgroundTab")
-					.frame(height: 52)
-					.shadow(color: Color("Shading"), radius: 4, y: 6)
-					.mask(Rectangle().frame(height: 80).offset(y: 50))
-				)
-				.zIndex(1)
+					.frame(maxWidth: 1152)
+					ZStack {
+						hostBrowser(width: geo.size.width, compact: compact)
+							.allowsHitTesting(page == .hosts)
+							.accessibilityHidden(page != .hosts)
+							.opacity(page == .hosts ? 1 : 0)
 
-				ZStack {
-					// Hosts page
-					ScrollView(.vertical) {
-						VStack {
-							if sessionExpired {
-								HStack {
-									Text("Your Parsec session expired")
-										.foregroundColor(Color("Foreground"))
-									Spacer()
-									Button(action: logout) {
-										Text("Sign In")
-											.fontWeight(.semibold)
-											.foregroundColor(Color("AccentColor"))
-											.frame(minWidth: 44, minHeight: 44)
-											.contentShape(Rectangle())
-									}
-								}
-								.padding(.horizontal, 12)
-								.padding(.vertical, 2)
-								.background(Rectangle().fill(Color("BackgroundPrompt")))
-								.cornerRadius(8)
-								.frame(maxWidth: 400)
-								.padding(.horizontal)
-							}
-							if let refreshError = refreshError {
-								HStack {
-									Text(refreshError)
-										.foregroundColor(Color("Foreground"))
-									Spacer()
-									Button(action: refreshHosts) {
-										Text("Retry")
-											.fontWeight(.semibold)
-											.foregroundColor(Color("AccentColor"))
-											.frame(minWidth: 44, minHeight: 44)
-											.contentShape(Rectangle())
-									}
-								}
-								.padding(.horizontal, 12)
-								.padding(.vertical, 2)
-								.background(Rectangle().fill(Color("BackgroundPrompt")))
-								.cornerRadius(8)
-								.frame(maxWidth: 400)
-								.padding(.horizontal)
-							}
-							if isRefreshing {
-								HStack(spacing: 8) {
-									ActivityIndicator(isAnimating: $isRefreshing, style: .medium, tint: UIColor(named: "Foreground") ?? .white)
-										.frame(width: 20, height: 20)
-									Text("Refreshing hosts...")
-										.foregroundColor(Color("Foreground"))
-								}
-							} else if !refreshTime.isEmpty {
-								Text(refreshTime)
-									.multilineTextAlignment(.center)
-									.opacity(0.5)
-							}
-							if let lastHost = lastHostShown, !isConnecting {
-								VStack(spacing: 0) {
-									HStack {
-										VStack(alignment: .leading, spacing: 4) {
-											Text("Last connected")
-												.font(.system(size: 12))
-												.opacity(0.5)
-											Text(lastHost)
-												.font(.system(size: 16, weight: .medium))
-										}
-										Spacer()
-										Button(action: reconnectLastHost) {
-											Text("Reconnect")
-												.lineLimit(1)
-												.fixedSize()
-												.foregroundColor(.white)
-												.padding(.horizontal, 16)
-												.frame(minHeight: 44)
-												.background(Color("AccentColor"))
-												.cornerRadius(8)
-										}
-										Button(action: clearLastHost) {
-											Image(systemName: "xmark")
-												.foregroundColor(Color("Foreground"))
-												.opacity(0.5)
-												.frame(width: 44, height: 44)
-												.contentShape(Rectangle())
-										}
-									}
-									.padding()
-									HStack {
-										Toggle("Reconnect on app launch", isOn: Binding(
-											get: { SettingsHandler.autoConnectOnLaunch },
-											set: { SettingsHandler.autoConnectOnLaunch = $0 }
-										))
-										.font(.system(size: 13))
-										.opacity(0.7)
-									}
-									.padding(.horizontal)
-									.padding(.bottom, 10)
-								}
-								.frame(maxWidth: 400)
-								.background(Rectangle().fill(Color("BackgroundCard")))
-								.cornerRadius(8)
-							}
-							ForEach(hosts) { i in
-								ZStack {
-									VStack {
-										URLImage(url: URL(string: "https://parsecusercontent.com/cors-resize-image/w=64,h=64,fit=crop,background=white,q=90,f=jpeg/avatars/\(String(i.user.id))/avatar"),
-												output:
-												{
-													$0
-														.resizable()
-														.aspectRatio(contentMode: .fit)
-														.frame(width: 64, height: 64)
-														.cornerRadius(8)
-												},
-												placeholder:
-												{
-													Image("IconTransparent")
-														.resizable()
-														.aspectRatio(contentMode: .fit)
-														.frame(width: 64, height: 64)
-														.background(Rectangle().fill(Color("BackgroundPrompt")))
-														.cornerRadius(8)
-												})
-										Text(i.hostname)
-											.font(.system(size: 20, weight: .medium))
-											.multilineTextAlignment(.center)
-										Text("\(i.user.name)#\(String(i.user.id))")
-											.font(.system(size: 16, weight: .medium))
-											.multilineTextAlignment(.center)
-											.opacity(0.5)
-										Button(action: { connectTo(i) }) {
-											Text("Connect")
-												.lineLimit(1)
-												.fixedSize()
-												.foregroundColor(.white)
-												.padding(.horizontal, 28)
-												.frame(minHeight: 44)
-												.background(Color("AccentColor"))
-												.cornerRadius(8)
-										}
-									}
-
-									if i.connections > 0 {
-										VStack {
-											HStack {
-												Image(systemName: "person.fill")
-												Text(String(i.connections))
-													.font(.system(size: 16, weight: .medium))
-												Spacer()
-											}
-											Spacer()
-										}
-									}
-								}
-								.padding()
-								.frame(maxWidth: 400)
-								.background(Rectangle().fill(Color("BackgroundCard")))
-								.cornerRadius(8)
-								.contextMenu {
-									Button(action: { UIPasteboard.general.string = i.hostname }) {
-										Label("Copy Name", systemImage: "doc.on.doc")
-									}
-								}
-							}
-						}
-						.padding()
-					}
-					.zIndex(page == .hosts ? 0 : -1)
-					.disabled(page != .hosts)
-					.opacity(page == .hosts ? 1 : 0)
-
-					// Friends page
-					ScrollView(.vertical) {
-						VStack {
-							if let user = userInfo {
-								Text("You")
-									.multilineTextAlignment(.center)
-									.opacity(0.5)
-								HStack {
-									URLImage(url: URL(string: "https://parsecusercontent.com/cors-resize-image/w=48,h=48,fit=crop,background=white,q=90,f=jpeg/avatars/\(String(user.id))/avatar"),
-										output:
-										{
-											$0
-												.resizable()
-												.aspectRatio(contentMode: .fit)
-												.frame(width: 48, height: 48)
-												.cornerRadius(6)
-										},
-										placeholder:
-										{
-											Image("IconTransparent")
-												.resizable()
-												.aspectRatio(contentMode: .fit)
-												.frame(width: 48, height: 48)
-												.background(Rectangle().fill(Color("BackgroundPrompt")))
-												.cornerRadius(6)
-										})
-									Text("\(user.username)#\(String(user.id))")
-										.font(.system(size: 16, weight: .medium))
+						// Friends page
+						ScrollView(.vertical) {
+							VStack {
+								Text(friendCountStr).font(.headline)
+								if let user = userInfo {
+									Text("You")
 										.multilineTextAlignment(.center)
-									Spacer()
-								}
-								.padding(8)
-								.background(Color("BackgroundCard"))
-								.cornerRadius(12)
-							}
-							if friends.count > 0 {
-								Text("Friends")
-									.multilineTextAlignment(.center)
-									.opacity(0.5)
-								ForEach(friends) { i in
+										.opacity(0.5)
 									HStack {
-										URLImage(url: URL(string: "https://parsecusercontent.com/cors-resize-image/w=48,h=48,fit=crop,background=white,q=90,f=jpeg/avatars/\(String(i.id))/avatar"),
+										URLImage(url: URL(string: "https://parsecusercontent.com/cors-resize-image/w=48,h=48,fit=crop,background=white,q=90,f=jpeg/avatars/\(String(user.id))/avatar"),
 											output:
 											{
 												$0
@@ -348,70 +326,75 @@ struct MainView: View {
 													.background(Rectangle().fill(Color("BackgroundPrompt")))
 													.cornerRadius(6)
 											})
-										Text("\(i.username)#\(String(i.id))")
+										Text("\(user.username)#\(String(user.id))")
 											.font(.system(size: 16, weight: .medium))
 											.multilineTextAlignment(.center)
 										Spacer()
-//										Button(action:{ }, label:{ Image(systemName:"ellipsis.circle.fill") })
-//											.font(.system(size:20))
-//											.foregroundColor(Color("AccentColor"))
-//											.padding(8)
 									}
 									.padding(8)
-									.background(Color("BackgroundCard"))
+									.background(Color.streamSurface)
 									.cornerRadius(12)
 								}
+								if friends.count > 0 {
+									Text("Friends")
+										.multilineTextAlignment(.center)
+										.opacity(0.5)
+									ForEach(friends) { i in
+										HStack {
+											URLImage(url: URL(string: "https://parsecusercontent.com/cors-resize-image/w=48,h=48,fit=crop,background=white,q=90,f=jpeg/avatars/\(String(i.id))/avatar"),
+												output:
+												{
+													$0
+														.resizable()
+														.aspectRatio(contentMode: .fit)
+														.frame(width: 48, height: 48)
+														.cornerRadius(6)
+												},
+												placeholder:
+												{
+													Image("IconTransparent")
+														.resizable()
+														.aspectRatio(contentMode: .fit)
+														.frame(width: 48, height: 48)
+														.background(Rectangle().fill(Color("BackgroundPrompt")))
+														.cornerRadius(6)
+												})
+											Text("\(i.username)#\(String(i.id))")
+												.font(.system(size: 16, weight: .medium))
+												.multilineTextAlignment(.center)
+											Spacer()
+	//										Button(action:{ }, label:{ Image(systemName:"ellipsis.circle.fill") })
+	//											.font(.system(size:20))
+	//											.foregroundColor(Color.streamAccent)
+	//											.padding(8)
+										}
+										.padding(8)
+										.background(Color.streamSurface)
+										.cornerRadius(12)
+									}
+								}
 							}
+							.padding()
 						}
-						.padding()
+						.zIndex(page == .friends ? 0 : -1)
+						.allowsHitTesting(page == .friends)
+						.accessibilityHidden(page != .friends)
+						.opacity(page == .friends ? 1 : 0)
 					}
-					.zIndex(page == .friends ? 0 : -1)
-					.disabled(page != .friends)
-					.opacity(page == .friends ? 1 : 0)
-				}
-				.padding(.top, -8)
-				.frame(maxWidth: .infinity)
-				.alert(isPresented: $showBaseAlert) {
-					if showConnectionHelp {
-						return Alert(title: Text("Connection failed"), message: Text(baseAlertText),
-							primaryButton: .default(Text("Open App Settings"), action: {
-								if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-							}), secondaryButton: .cancel(Text("OK")))
+					.frame(maxWidth: .infinity)
+					.alert(isPresented: $showBaseAlert) {
+						if showConnectionHelp {
+							return Alert(title: Text("Connection failed"), message: Text(baseAlertText),
+								primaryButton: .default(Text("Open App Settings"), action: {
+									if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+								}), secondaryButton: .cancel(Text("OK")))
+						}
+						return Alert(title: Text(baseAlertText))
 					}
-					return Alert(title: Text(baseAlertText))
-				}
 
-				// Page controls
-				HStack {
-					Spacer()
-					Button(action: { page = .hosts }, label:
-					{
-						VStack {
-							Image(systemName: "desktopcomputer")
-							Text("Hosts")
-						}
-					})
-					.foregroundColor(Color(page == .hosts ? "AccentColor" : "ForegroundInactive"))
-					.disabled(page == .hosts)
-					Spacer()
-					Button(action: { page = .friends }, label:
-					{
-						VStack {
-							Image(systemName: "person.2.fill")
-							Text("Friends")
-						}
-					})
-					.foregroundColor(Color(page == .friends ? "AccentColor" : "ForegroundInactive"))
-					.disabled(page == .friends)
-					Spacer()
+					if !inline { tabs.padding(.horizontal).padding(.vertical, 6) }
 				}
-				.padding([.leading, .bottom, .trailing], 4)
-				.background(Color("BackgroundTab")
-					.padding(.top, -8)
-					.shadow(color: Color("Shading"), radius: 4, y: -2)
-					.mask(Rectangle().frame(height: 80).offset(y: -50))
-				)
-				.zIndex(1)
+				.frame(width: geo.size.width)
 			}
 			.onAppear(perform: initView)
 			.onDisappear {
@@ -423,31 +406,14 @@ struct MainView: View {
 			// Settings screen
 			SettingsView(visible: $inSettings)
 
-			// Loading elements
 			if isConnecting {
-				VStack(spacing: 12) {
-					ActivityIndicator(isAnimating: $isConnecting, style: .large, tint: .white)
-					Text(waitingForApproval ? "Waiting for \(connectingToName) to approve you..." : retryingConnect ? "\(connectingToName) didn't answer, trying again..." : "Requesting connection to \(connectingToName)...")
-						.font(.system(size: 16, weight: .medium))
-						.foregroundColor(.white)
-						.multilineTextAlignment(.center)
-						.padding(.horizontal)
-					Button(action: cancelConnection) {
-						Text("Cancel")
-							.font(.system(size: 15, weight: .semibold))
-							.foregroundColor(.white)
-							.padding(.horizontal, 20)
-							.frame(minHeight: 44)
-							.background(Color.white.opacity(0.2))
-							.cornerRadius(8)
-					}
-					.padding(.top, 4)
-					if SettingsHandler.showConnectionLog {
-						ConnectionLogPanel()
-					}
-				}
-				.frame(maxWidth: .infinity, maxHeight: .infinity)
-				.background(Color.black.opacity(0.85).edgesIgnoringSafeArea(.all))
+				ConnectionOverlay(
+					host: connectingToName,
+					phase: waitingForApproval ? .approval : (retryingConnect ? .retry : .connecting),
+					showLog: SettingsHandler.showConnectionLog,
+					cancel: cancelConnection
+				)
+				.transition(.opacity)
 			}
 		}
 		.foregroundColor(Color("Foreground"))
@@ -709,6 +675,7 @@ struct MainView: View {
 		DataManager.model.reset()
 		ParsecBackgroundManager.shared.reconnectAttempts = 0
 		connectingToName = who.hostname
+		waitingForApproval = false
 		retryingConnect = retried
 		withAnimation { isConnecting = true }
 
@@ -721,11 +688,13 @@ struct MainView: View {
 		approvalStartedAt = nil
 
 		// Polling status
-		pollTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+		let timer = Timer(fire: Date().addingTimeInterval(1), interval: 1, repeats: true) { _ in
 			MainActor.assumeIsolated {
 				pollConnect(who)
 			}
 		}
+		pollTimer = timer
+		RunLoop.main.add(timer, forMode: .common)
 	}
 
 	func pollConnect(_ who: IdentifiableHostInfo) {
@@ -741,6 +710,7 @@ struct MainView: View {
 		}
 
 		if status == PARSEC_CONNECTING {
+			if waitingForApproval { waitingForApproval = false }
 			if attemptPolicy.timedOut { retryOrGiveUp(who) }
 			return
 		}
@@ -858,4 +828,44 @@ struct IdentifiableUserInfo: Identifiable {
 private enum Page {
 	case hosts
 	case friends
+}
+
+// Scales with the card, without loading artwork from the network.
+private struct HostLandscape: View {
+	var body: some View {
+		Canvas { context, size in
+			let w = size.width, h = size.height
+			let sky = Path(CGRect(origin: .zero, size: size))
+			let sun = CGPoint(x: w * 0.76, y: h * 0.32)
+			context.fill(sky, with: .radialGradient(
+				Gradient(colors: [Color.streamPink, .streamViolet, Color(red: 0.17, green: 0.10, blue: 0.49)]),
+				center: sun, startRadius: 5, endRadius: w * 0.6))
+			for i in 0..<45 {
+				let x = CGFloat(i * 137 % 97) / 97 * w
+				let y = CGFloat(i * 47 % 83) / 83 * h * 0.44
+				context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: 1.4, height: 1.4)), with: .color(.white.opacity(0.55)))
+			}
+			let r = min(w * 0.1, h * 0.16)
+			context.fill(Path(ellipseIn: CGRect(x: sun.x - r, y: sun.y - r, width: r * 2, height: r * 2)), with: .color(Color(red: 1, green: 0.83, blue: 1)))
+			let ridges: [[CGFloat]] = [
+				[0.48,0.39,0.46,0.35,0.5,0.43,0.31,0.39,0.47,0.37,0.3,0.43,0.33],
+				[0.37,0.45,0.52,0.48,0.6,0.53,0.44,0.54,0.45,0.52,0.4,0.35,0.45],
+				[0.52,0.55,0.49,0.52,0.56,0.64,0.67,0.58,0.62,0.57,0.55,0.46,0.4]
+			]
+			let colors = [Color(red: 0.36, green: 0.19, blue: 0.81), Color(red: 0.22, green: 0.11, blue: 0.49), Color.streamInk]
+			for (i, heights) in ridges.enumerated() {
+				var path = Path()
+				path.move(to: CGPoint(x: 0, y: h))
+				for (j, y) in heights.enumerated() {
+					path.addLine(to: CGPoint(x: CGFloat(j) * w / CGFloat(heights.count - 1), y: y * h))
+				}
+				path.addLine(to: CGPoint(x: w, y: h))
+				path.closeSubpath()
+				context.fill(path, with: .color(colors[i]))
+			}
+		}
+		.overlay(LinearGradient(colors: [.streamInk.opacity(0.75), .clear], startPoint: .leading, endPoint: .trailing))
+		.overlay(LinearGradient(colors: [.clear, .streamInk], startPoint: .center, endPoint: .bottom))
+		.accessibilityHidden(true)
+	}
 }
