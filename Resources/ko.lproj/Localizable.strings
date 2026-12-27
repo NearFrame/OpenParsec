@@ -33,6 +33,12 @@
 "Connection failed" = "연결 실패";
 "Open App Settings" = "앱 설정 열기";
 "OK" = "확인";
+"Other hosts" = "다른 호스트";
+"Host" = "호스트";
+"Forget last connection" = "최근 연결 삭제";
+"Refresh hosts" = "호스트 새로 고침";
+"Account" = "계정";
+"No hosts found" = "호스트를 찾을 수 없습니다";
 "Hosts" = "호스트";
 "Waiting for %@ to approve you..." = "%@ 님의 연결 승인을 기다리는 중…";
 "%@ didn't answer, trying again..." = "%@ 님이 응답하지 않아 다시 연결하는 중…";
