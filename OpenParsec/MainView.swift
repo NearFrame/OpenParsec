@@ -427,31 +427,14 @@ struct MainView: View {
 			// Settings screen
 			SettingsView(visible: $inSettings)
 
-			// Loading elements
 			if isConnecting {
-				VStack(spacing: 12) {
-					ActivityIndicator(isAnimating: $isConnecting, style: .large, tint: .white)
-					Text(waitingForApproval ? localizedFormat("Waiting for %@ to approve you...", connectingToName) : retryingConnect ? localizedFormat("%@ didn't answer, trying again...", connectingToName) : localizedFormat("Requesting connection to %@...", connectingToName))
-						.font(.system(size: 16, weight: .medium))
-						.foregroundColor(.white)
-						.multilineTextAlignment(.center)
-						.padding(.horizontal)
-					Button(action: cancelConnection) {
-						Text("Cancel")
-							.font(.system(size: 15, weight: .semibold))
-							.foregroundColor(.white)
-							.padding(.horizontal, 20)
-							.frame(minHeight: 44)
-							.background(Color.white.opacity(0.2))
-							.cornerRadius(8)
-					}
-					.padding(.top, 4)
-					if SettingsHandler.showConnectionLog {
-						ConnectionLogPanel()
-					}
-				}
-				.frame(maxWidth: .infinity, maxHeight: .infinity)
-				.background(Color.black.opacity(0.85).edgesIgnoringSafeArea(.all))
+				ConnectionOverlay(
+					host: connectingToName,
+					phase: waitingForApproval ? .approval : (retryingConnect ? .retry : .connecting),
+					showLog: SettingsHandler.showConnectionLog,
+					cancel: cancelConnection
+				)
+				.transition(.opacity)
 			}
 		}
 		.foregroundColor(Color("Foreground"))
