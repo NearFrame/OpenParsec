@@ -18,6 +18,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 		    window.tintColor = UIColor(named: "AccentColor")
 		    self.window = window
 		    window.makeKeyAndVisible()
+		    AppLock.shared.attach(to: window)
 		}
 	}
 
@@ -45,6 +46,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 	private var pendingUnpause: DispatchWorkItem?
 
 	func sceneDidBecomeActive(_ scene: UIScene) {
+		AppLock.shared.sceneDidBecomeActive()
 		if #available(iOS 15.0, *) {
 			PictureInPictureManager.shared.stopPiP()
 			if PictureInPictureManager.shared.stopFramePump() {
@@ -75,6 +77,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 	}
 
 	func sceneWillEnterForeground(_ scene: UIScene) {
+		AppLock.shared.sceneWillEnterForeground()
 		ParsecBackgroundManager.shared.sceneWillEnterForeground()
 	}
 
@@ -105,5 +108,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 			appNote("[background] picture in picture %@, stream %@", localizedString(pipAttempted ? "starting" : "off"), localizedString(pipAttempted ? "running" : "paused"))
 		}
 		ParsecBackgroundManager.shared.sceneDidEnterBackground()
+		// last, so picture in picture starts from the uncovered stream
+		AppLock.shared.sceneDidEnterBackground()
 	}
 }
