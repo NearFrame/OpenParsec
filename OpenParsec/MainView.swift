@@ -762,7 +762,8 @@ struct MainView: View {
 		}
 		appNote("[connect] result %d", status.rawValue)
 
-		if status == PARSEC_OK {
+		// A picture that can't be decoded needs another size, which the stream view asks for.
+		if status == PARSEC_OK || status.isDecodeFailure {
 			ParsecBackgroundManager.shared.connectionDidGoLive(peerId: who.id, hostname: hosts.first(where: { $0.id == who.id })?.hostname ?? who.hostname)
 			if let c = controller {
 				c.setView(.parsec)
@@ -812,6 +813,7 @@ struct MainView: View {
 		removeFromKeychain(key: GLBDataModel.shared.SessionKeyChainKey)
 		NetworkHandler.clinfo = nil
 		ParsecBackgroundManager.shared.disableAutoReconnect()
+		BestMatch.forgetAll()
 		if let c = controller {
 			c.setView(.login)
 		}

@@ -2,18 +2,8 @@ import SwiftUI
 
 struct SettingsView: View {
 	@Binding var visible: Bool
+	var overStream = false
 	@ObservedObject private var settings = SettingsStore.shared
-
-	let resolutionChoices: [Choice<ParsecResolution>]
-
-	init(visible: Binding<Bool>) {
-		_visible = visible
-		var tmp: [Choice<ParsecResolution>] = []
-		for res in ParsecResolution.resolutions {
-			tmp.append(Choice(res.desc, res))
-		}
-		resolutionChoices = tmp
-	}
 
 	var body: some View {
 		ZStack {
@@ -146,7 +136,9 @@ struct SettingsView: View {
 									.frame(width: 165)
 								}
 								CatItem("Resolution") {
-									MultiPicker(selection: $settings.resolution, options: resolutionChoices)
+									MultiPicker(
+										selection: Binding(get: { BestMatch.shown(anywhere: !overStream) }, set: { settings.resolution = $0 }),
+										options: BestMatch.offered(anywhere: !overStream).map { Choice($0.desc, $0) })
 								}
 								CatItem("Bitrate") {
 										MultiPicker(selection: $settings.bitrate, options: [Choice("Host Default", 0)] + ParsecResolution.bitrates.map { Choice(localizedFormat("%d Mbps", $0), $0) })

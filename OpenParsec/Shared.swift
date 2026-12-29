@@ -75,8 +75,6 @@ class CursorPositionHelper {
 }
 
 class SharedModel: ObservableObject {
-	@Published var resolutionX = 0
-	@Published var resolutionY = 0
 	@Published var bitrate = 0
 	@Published var encoderFPS = 0
 	@Published var hostDefaultBitrate = 0
@@ -86,8 +84,6 @@ class SharedModel: ObservableObject {
 	@Published var isBlocked = false
 
 	func reset() {
-		resolutionX = 0
-		resolutionY = 0
 		bitrate = 0
 		hostDefaultBitrate = 0
 		constantFps = false
@@ -111,9 +107,20 @@ extension ParsecStatus {
 		self == NAT_ERR_PEER_PHASE || self == NAT_ERR_NO_CANDIDATES
 	}
 
+	var isScreenFailure: Bool {
+		self == CAPTURE_ERR_INIT || self == CAPTURE_ERR_TEXTURE || self == CAPTURE_ERR_INVALID
+	}
+
+	var isDecodeFailure: Bool {
+		(DECODE_ERR_BUFFER.rawValue...DECODE_ERR_INIT.rawValue).contains(rawValue)
+	}
+
 	func connectionMessage(connecting: Bool = false) -> String {
 		let text = readable(connecting: connecting)
 		let message = text.contains("(code \(rawValue))") ? "\(text)." : localizedFormat("%@ (code %d).", text, rawValue)
+		if isDecodeFailure {
+			return message + "\n\n" + localizedString("If the computer's own screen is blank too, restart it. If not, try the other codec in Settings.")
+		}
 		guard connecting && isLocalNetworkFailure else { return message }
 		return message + "\n\n" + localizedString("For a host on the same Wi-Fi, allow OpenParsec in Settings → Privacy & Security → Local Network, then retry. If access is already allowed, check guest Wi-Fi/client isolation, VPN routing, and the host firewall. A working cellular connection does not confirm LAN access.")
 	}
@@ -136,6 +143,7 @@ extension ParsecStatus {
 		case SERVER_ERR_DISPLAY:        key = "Host has no display"
 		case SERVER_ERR_RESOLUTION:     key = "Host resolution problem"
 		case CAPTURE_ERR_INIT:          key = "Host capture failed"
+		case _ where isDecodeFailure:   key = "This device can't show the computer's picture"
 		case CONNECT_WRN_APPROVAL:      key = "Host didn't approve the connection"
 		case CONNECT_WRN_UNCONFIRMED:   key = "Confirm your Parsec account email first"
 		case PARSEC_CONNECTING:         key = "Still connecting to the host"
@@ -169,5 +177,12 @@ extension ParsecStatus {
 		default:
 			return false
 		}
+	}
+}
+
+extension UIScreen {
+	// The screen the app is on. UIScreen.main stays the built-in one when the window is on a monitor.
+	static var app: UIScreen {
+		UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first ?? .main
 	}
 }

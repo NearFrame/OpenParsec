@@ -8,7 +8,7 @@ final class SettingsStore: ObservableObject {
 	private init() {
 		defaults.register(defaults: [
 			"rendererChoice": RendererType.metal.rawValue,
-			"resolution": ParsecResolution.client.rawValue,
+			"resolution": ParsecResolution.best.rawValue,
 			"bitrate": 0,
 			"decoder": DecoderPref.h264.rawValue,
 			"videoScaling": VideoScaling.fit.rawValue,
@@ -62,7 +62,7 @@ final class SettingsStore: ObservableObject {
 	}
 
 	var resolution: ParsecResolution {
-		get { ParsecResolution(rawValue: defaults.string(forKey: "resolution") ?? "") ?? .client }
+		get { ParsecResolution(rawValue: defaults.string(forKey: "resolution") ?? "") ?? .best }
 		set { store(newValue.rawValue, "resolution") }
 	}
 
