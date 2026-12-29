@@ -116,7 +116,9 @@ final class AppLock {
 		window.windowLevel = .alert + 1
 		window.overrideUserInterfaceStyle = .dark
 		window.tintColor = UIColor(named: "AccentColor")
-		window.rootViewController = CoverViewController(unlock: isLocked ? { [weak self] in self?.unlock() } : nil)
+		// Unlocked, the cover matches the screen under it. The lock screen always leaves a way out.
+		let hidesStatusBar = !isLocked && scene.statusBarManager?.isStatusBarHidden == true
+		window.rootViewController = CoverViewController(hidesStatusBar: hidesStatusBar, unlock: isLocked ? { [weak self] in self?.unlock() } : nil)
 		if isLocked {
 			// Taking key status keeps typed text away from the window underneath.
 			window.makeKeyAndVisible()
@@ -139,9 +141,11 @@ final class AppLock {
 }
 
 private final class CoverViewController: UIViewController {
+	private let hidesStatusBar: Bool
 	private let unlock: (() -> Void)?
 
-	init(unlock: (() -> Void)?) {
+	init(hidesStatusBar: Bool, unlock: (() -> Void)?) {
+		self.hidesStatusBar = hidesStatusBar
 		self.unlock = unlock
 		super.init(nibName: nil, bundle: nil)
 	}
@@ -151,7 +155,7 @@ private final class CoverViewController: UIViewController {
 		fatalError("init(coder:) is not used")
 	}
 
-	override var prefersStatusBarHidden: Bool { SettingsHandler.hideStatusBar }
+	override var prefersStatusBarHidden: Bool { hidesStatusBar }
 
 	override func viewDidLoad() {
 		super.viewDidLoad()
