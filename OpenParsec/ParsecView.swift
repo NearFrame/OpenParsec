@@ -21,9 +21,10 @@ struct ParsecStatusBar: View {
 	@State var liveSince: CFTimeInterval?
 	@State var seenInterfaceChanges = NetworkWatcher.shared.interfaceChanges
 	let timer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+	let belowStatusBar: Bool
 	let onSilentDisconnect: () -> Void
 
-	init(showMenu: Binding<Bool>, showDCAlert: Binding<Bool>, DCAlertText: Binding<String>, parsecViewController: ParsecViewController, isReconnecting: Binding<Bool>, connectionLost: Binding<Bool>, waitingForNetwork: Binding<Bool>, waitingForStream: Binding<Bool>, onSilentDisconnect: @escaping () -> Void) {
+	init(showMenu: Binding<Bool>, showDCAlert: Binding<Bool>, DCAlertText: Binding<String>, parsecViewController: ParsecViewController, belowStatusBar: Bool, isReconnecting: Binding<Bool>, connectionLost: Binding<Bool>, waitingForNetwork: Binding<Bool>, waitingForStream: Binding<Bool>, onSilentDisconnect: @escaping () -> Void) {
 		_showMenu = showMenu
 		_showDCAlert = showDCAlert
 		_DCAlertText = DCAlertText
@@ -32,6 +33,7 @@ struct ParsecStatusBar: View {
 		_waitingForNetwork = waitingForNetwork
 		_waitingForStream = waitingForStream
 		self.parsecViewController = parsecViewController
+		self.belowStatusBar = belowStatusBar
 		self.onSilentDisconnect = onSilentDisconnect
 	}
 
@@ -54,8 +56,9 @@ struct ParsecStatusBar: View {
 			.background(Rectangle().fill(Color("BackgroundPrompt").opacity(0.75)))
 			.foregroundColor(Color("Foreground"))
 			.frame(maxHeight: .infinity, alignment: .top)
+			.clearOfWindowControls(.leading)
 			.zIndex(1)
-			.edgesIgnoringSafeArea(.all)
+			.edgesIgnoringSafeArea(belowStatusBar ? [] : .all)
 
 		}
 		EmptyView()
@@ -354,6 +357,10 @@ private struct MovableButtons<Content: View>: View {
 	}
 }
 
+// An iPad needs its status bar to get to the menu bar and window controls, and has room for it above the
+// stream's menu. On an iPhone the menu fills that corner.
+private let menuShowsStatusBar = UIDevice.current.userInterfaceIdiom == .pad
+
 struct ParsecView: View {
 	var controller: ContentView?
 
@@ -380,6 +387,7 @@ struct ParsecView: View {
 	@State var preferH265: Bool = true
 	@State var isReconnecting: Bool = false
 	@State var connectionLost: Bool = false
+	@State var ended: Bool = false
 	@State var showSettings: Bool = false
 	@State var decoderAtOpen: DecoderPref = .h264
 	@State var fpsAtOpen: Int = 0
@@ -426,9 +434,6 @@ struct ParsecView: View {
 
 			UIViewControllerWrapper(self.parsecViewController)
 				.zIndex(1)
-				.prefersPersistentSystemOverlaysHidden()
-
-			ParsecStatusBar(showMenu: $showMenu, showDCAlert: $showDCAlert, DCAlertText: $DCAlertText, parsecViewController: parsecViewController, isReconnecting: $isReconnecting, connectionLost: $connectionLost, waitingForNetwork: $waitingForNetwork, waitingForStream: $waitingForStream, onSilentDisconnect: { disconnect() })
 
 			if isReconnecting || connectionLost || waitingForNetwork {
 				VStack(spacing: 12) {
@@ -499,7 +504,12 @@ struct ParsecView: View {
 					.zIndex(3)
 			}
 		}
-		.statusBarHidden(SettingsHandler.hideStatusBar)
+		.statusBarHidden((pictureOnly || (showMenu && !menuShowsStatusBar)) && SettingsHandler.hideStatusBar)
+		.systemOverlaysHidden(pictureOnly)
+		.onChange(of: pictureOnly) { parsecViewController.ownsScreen = $0 }
+		.onChange(of: showDCAlert) { shown in
+			if shown { ended = true }
+		}
 		.alert(isPresented: $showDCAlert) {
 			Alert(title: Text(DCAlertText),
 				  message: DCAlertText == localizedString("No network connection") ? Text("Reconnect once you're back online") : nil,
@@ -543,10 +553,18 @@ struct ParsecView: View {
 			disconnect(isBackgroundDisconnect: true)
 		}
 		.edgesIgnoringSafeArea(.all)
+		.overlay(ParsecStatusBar(showMenu: $showMenu, showDCAlert: $showDCAlert, DCAlertText: $DCAlertText, parsecViewController: parsecViewController, belowStatusBar: belowStatusBar, isReconnecting: $isReconnecting, connectionLost: $connectionLost, waitingForNetwork: $waitingForNetwork, waitingForStream: $waitingForStream, onSilentDisconnect: { disconnect() }))
 		.overlay(streamControls)
 		.overlay(streamSettings)
 
 	}
+
+	// The picture has the screen to itself only while it is live with nothing over it. The menu, settings
+	// and every connection message bring back the window controls and the pointer.
+	var pictureOnly: Bool {
+		!(ended || showMenu || showSettings || isReconnecting || connectionLost || waitingForNetwork)
+	}
+	private var belowStatusBar: Bool { menuShowsStatusBar && !pictureOnly }
 
 	@ViewBuilder
 	var streamControls: some View {
@@ -564,7 +582,8 @@ struct ParsecView: View {
 			.padding()
 			.clearOfWindowControls(.top)
 			// In a corner the buttons fit beside the picture on a sideways iPhone. Further down is its camera.
-			.ignoresSafeArea(edges: [0, 1].contains(settingsStore.buttonsHeight) ? [.top, .horizontal] : .top)
+			.ignoresSafeArea(edges: [0, 1].contains(settingsStore.buttonsHeight) ? .horizontal : [])
+			.ignoresSafeArea(edges: belowStatusBar ? [] : .top)
 		}
 	}
 
@@ -944,6 +963,7 @@ struct ParsecView: View {
 
 	func reconnectTo(_ peerId: String) {
 		isReconnecting = true
+		ended = false
 		ParsecBackgroundManager.shared.reconnectAttempts = 0
 		parsecViewController.resetKeyState()
 		CParsec.reconnect(peerId)
@@ -1011,6 +1031,9 @@ struct ParsecView: View {
 
 	func disconnect(isBackgroundDisconnect: Bool = false) {
 		appNote(isBackgroundDisconnect ? "[stream] disconnect in the background" : "[stream] disconnect")
+		// Before the list appears, so nothing depends on this view being torn down in time.
+		ended = true
+		parsecViewController.ownsScreen = false
 		parsecViewController.setKeyboardVisible(false)
 		if !isBackgroundDisconnect {
 			ParsecBackgroundManager.shared.endSession()
@@ -1110,9 +1133,9 @@ struct ParsecView: View {
 
 // from https://github.com/utmapp/UTM/blob/117e3a962f2f46f7d847632d65fa7a85a2bb0cfa/Platform/iOS/VMWindowView.swift#L314
 private extension View {
-	func prefersPersistentSystemOverlaysHidden() -> some View {
+	func systemOverlaysHidden(_ hidden: Bool) -> some View {
 		if #available(iOS 16, *) {
-			return self.persistentSystemOverlays(.hidden)
+			return self.persistentSystemOverlays(hidden ? .hidden : .automatic)
 		} else {
 			return self
 		}

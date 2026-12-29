@@ -255,6 +255,8 @@ private struct OverlaySettings: View {
 				("Off", .off), ("Left Edge", .left), ("Right Edge", .right)
 			])
 			Toggle("Hide Status Bar", isOn: $settings.hideStatusBar)
+		} footer: {
+			Text("The status bar only hides while you're connected.")
 		}
 		Section {
 			Toggle("Show Stream Stats", isOn: $settings.alwaysShowStatus)
