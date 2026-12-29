@@ -46,19 +46,19 @@ struct Navigation<Content: View>: View {
 	}
 }
 
-// Closes a sheet whose changes apply right away, so there is nothing to confirm.
-struct CloseToolbarItem: ToolbarContent {
-	let close: () -> Void
-
-	var body: some ToolbarContent {
+extension View {
+	// Closes a sheet whose changes apply right away, so there is nothing to confirm. Toolbar content
+	// can't contain an `if` before iOS 16, so this chooses between whole toolbars.
+	@ViewBuilder
+	func closeButton(_ close: @escaping () -> Void) -> some View {
 		#if compiler(>=6.2)
 		if #available(iOS 26, *) {
-			ToolbarItem(placement: .cancellationAction) { Button(role: .close, action: close) }
+			toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close, action: close) } }
 		} else {
-			ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) }
+			toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) } }
 		}
 		#else
-		ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) }
+		toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) } }
 		#endif
 	}
 }

@@ -46,7 +46,7 @@ struct SettingsView: View {
 			.raisedForm(overStream)
 			.navigationTitle("Settings")
 			.navigationBarTitleDisplayMode(.inline)
-			.toolbar { CloseToolbarItem(close: close) }
+			.closeButton(close)
 		}
 		.toggleStyle(SwitchToggleStyle(tint: Color("AccentColor")))
 	}
