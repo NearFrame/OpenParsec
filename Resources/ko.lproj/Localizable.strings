@@ -305,3 +305,12 @@
 "OpenParsec %@, %@ on %@ %@, %@" = "OpenParsec %@, %@ · %@ %@ · %@";
 ", %d crash or hang reports attached" = ", 충돌 또는 멈춤 보고서 %d개 첨부";
 "OpenParsec connects directly to your computers on Wi-Fi to stream their desktop, audio, and controls." = "OpenParsec은 Wi-Fi를 통해 사용자의 컴퓨터에 직접 연결해 화면, 오디오 및 입력을 스트리밍합니다.";
+
+"Back" = "뒤로";
+"Code" = "코드";
+"Continue" = "계속";
+"Enter your code" = "코드 입력";
+"Open your authenticator app and type the 6-digit code for Parsec." = "인증 앱을 열고 Parsec의 6자리 코드를 입력하세요.";
+"Sign in to Parsec" = "Parsec에 로그인";
+"That code didn't work. Try the next one." = "코드가 올바르지 않습니다. 다음 코드로 다시 시도하세요.";
+"Use your Parsec account to see your computers." = "Parsec 계정으로 로그인하면 내 컴퓨터를 볼 수 있습니다.";
