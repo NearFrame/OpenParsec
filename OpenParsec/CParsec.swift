@@ -5,7 +5,7 @@ import GLKit
 
 enum ParsecResolution: String, CaseIterable, Hashable {
 	case host = "Host Resolution"
-	case client = "Client Resolution" // updated dynamically during connection
+	case client = "Client Resolution"
 	case r3840x2160_16_9 = "3840x2160 (16:9)"
 	case r3840x1600_21_9 = "3840x1600 (21:9)"
 	case r3440x1440_21_9 = "3440x1440 (21:9)"
@@ -22,7 +22,12 @@ enum ParsecResolution: String, CaseIterable, Hashable {
 	case r1280x720_16_9 = "1280x720 (16:9)"
 	case r1024x768_4_3 = "1024x768 (4:3)"
 
-	private static var clientSize: (width: Int, height: Int) = (3840, 2160)
+	// A computer's desktop is wide however the device is held, so the long side is always the width.
+	private static var clientSize: (width: Int, height: Int) {
+		let screen = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first ?? .main
+		let size = screen.nativeBounds.size
+		return (Int(max(size.width, size.height)), Int(min(size.width, size.height)))
+	}
 
 	var width: Int {
 		switch self {
@@ -111,10 +116,6 @@ enum ParsecResolution: String, CaseIterable, Hashable {
 	}
 
 	static var bitrates = [3, 5, 7, 10, 15, 20, 25, 30, 35, 40, 45, 50]
-
-	static func updateClientResolution(width: Int, height: Int) {
-		clientSize = (width, height)
-	}
 }
 
 struct MouseInfo {

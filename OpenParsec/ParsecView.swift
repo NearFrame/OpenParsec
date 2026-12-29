@@ -778,10 +778,6 @@ struct ParsecView: View {
 
 		DataManager.model.constantFps = SettingsHandler.constantFps
 
-		let screenSize: CGSize = self.parsecViewController.view.frame.size
-		let scaleFactor = UIScreen.main.nativeScale
-		ParsecResolution.updateClientResolution(width: Int(screenSize.width * scaleFactor), height: Int(screenSize.height * scaleFactor))
-
 		ParsecView.getHostUserData()
 
 		hideOverlay = SettingsHandler.noOverlay
@@ -853,6 +849,7 @@ struct ParsecView: View {
 		if SettingsHandler.resolution != resolutionAtOpen {
 			DataManager.model.resolutionX = SettingsHandler.resolution.width
 			DataManager.model.resolutionY = SettingsHandler.resolution.height
+			CParsec.applyConfig()
 			hostConfigChanged = true
 		}
 		if SettingsHandler.constantFps != DataManager.model.constantFps {
@@ -982,6 +979,7 @@ struct ParsecView: View {
 		DispatchQueue.main.async {
 			DataManager.model.resolutionX = res.width
 			DataManager.model.resolutionY = res.height
+			CParsec.applyConfig()
 			CParsec.updateHostVideoConfig()
 		}
 	}
