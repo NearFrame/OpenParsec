@@ -308,6 +308,52 @@ struct MenuRowsHeightKey: PreferenceKey {
 	}
 }
 
+private extension View {
+	// Puts the view where the buttons are. The height is a share of the free space, so the menu fits there too.
+	func placedWithButtons(in space: CGSize) -> some View {
+		let settings = SettingsStore.shared
+		let onLeft = settings.buttonsOnLeft, height = settings.buttonsHeight
+		return alignmentGuide(.leading) { onLeft ? 0 : $0.width - space.width }
+			.alignmentGuide(.top) { ($0.height - space.height) * height }
+			.frame(width: space.width, height: space.height, alignment: .topLeading)
+	}
+}
+
+// Can be dragged to either side of the screen, at any height.
+private struct MovableButtons<Content: View>: View {
+	let space: CGSize
+	@ViewBuilder let content: Content
+
+	@ObservedObject private var settings = SettingsStore.shared
+	@GestureState(resetTransaction: Transaction(animation: .snappy)) private var drag = CGSize.zero
+	@State private var size = CGSize.zero
+
+	var body: some View {
+		content
+			.background(GeometryReader { own in
+				Color.clear
+					.onAppear { size = own.size }
+					.onChange(of: own.size) { size = $0 }
+			})
+			.offset(drag)
+			// Ahead of the buttons, or letting go would also press the one under the finger.
+			.highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
+				.updating($drag) { value, drag, _ in drag = value.translation }
+				.onEnded { drop(at: $0.predictedEndTranslation) })
+			.placedWithButtons(in: space)
+	}
+
+	private func drop(at moved: CGSize) {
+		let free = CGSize(width: space.width - size.width, height: space.height - size.height)
+		let x = (settings.buttonsOnLeft ? 0 : free.width) + moved.width
+		let y = free.height * settings.buttonsHeight + moved.height
+		withAnimation(.snappy) {
+			settings.buttonsOnLeft = x < free.width / 2
+			if free.height > 0 { settings.buttonsHeight = min(max(y / free.height, 0), 1) }
+		}
+	}
+}
+
 struct ParsecView: View {
 	var controller: ContentView?
 
@@ -325,10 +371,10 @@ struct ParsecView: View {
 	@State var menuRowsHeight: CGFloat = 0
 	@ScaledMetric var menuWidth: CGFloat = 230
 	@AppStorage("menuSwipeHintShown") var menuSwipeHintShown: Bool = false
+	@AppStorage("moveHintShown") var moveHintShown: Bool = false
 
 	@State var showKeyboard: Bool = false
 	@State var zoomEnabled: Bool = false
-	@Environment(\.verticalSizeClass) var verticalSizeClass
 
 	@State var muted: Bool = false
 	@State var preferH265: Bool = true
@@ -452,83 +498,6 @@ struct ParsecView: View {
 					.allowsHitTesting(false)
 					.zIndex(3)
 			}
-
-			HStack(alignment: .top, spacing: 0) {
-				VStack {
-					if !hideOverlay {
-						HStack {
-							Button(action: {
-								if showMenu {
-									showMenu = false
-								} else {
-									showMenu = true
-									ParsecView.getHostUserData()
-								}
-							}) {
-								Image("IconTransparent")
-									.resizable()
-									.aspectRatio(contentMode: .fit)
-									.frame(width: 48, height: 48)
-									.background(Rectangle().fill(Color("BackgroundPrompt").opacity(showMenu ? 0.75 : 1)))
-									.cornerRadius(8)
-									.opacity(showMenu ? 1 : 0.25)
-							}
-							.padding()
-							.edgesIgnoringSafeArea(.all)
-							Spacer()
-						}
-					}
-					if !hideKeyboardButton {
-						HStack {
-							Button(action: toggleKeyboard) {
-								Image(systemName: "keyboard")
-									.resizable()
-									.aspectRatio(contentMode: .fit)
-									.frame(width: 32, height: 32)
-									.foregroundColor(Color("Foreground"))
-									.padding(8)
-									.background(Rectangle().fill(Color("BackgroundPrompt").opacity(showKeyboard ? 0.75 : 0.5)))
-									.cornerRadius(8)
-							}
-							.padding(.leading)
-							.edgesIgnoringSafeArea(.all)
-							Spacer()
-						}
-					}
-					if koreanKeyboard && !hideOverlay {
-						HStack {
-							Button(action: { parsecViewController.toggleKoreanInput() }) {
-								Text("한/영")
-									.font(.system(size: 16, weight: .semibold))
-									.foregroundColor(Color("Foreground"))
-									.padding(10)
-									.background(Rectangle().fill(Color("BackgroundPrompt").opacity(0.5)))
-									.cornerRadius(8)
-							}
-							.accessibilityLabel("Toggle Korean input on Windows")
-							.padding(.leading)
-							.edgesIgnoringSafeArea(.all)
-							Spacer()
-						}
-					}
-					if showMenu && verticalSizeClass != .compact {
-						HStack {
-							menuPanel
-							Spacer()
-						}
-						.layoutPriority(1)
-					}
-					Spacer()
-				}
-				.fixedSize(horizontal: showMenu && verticalSizeClass == .compact, vertical: false)
-				if showMenu && verticalSizeClass == .compact {
-					menuPanel
-						.padding(.top)
-					Spacer()
-				}
-			}
-			.clearOfWindowControls(.top)
-			.zIndex(2)
 		}
 		.statusBarHidden(SettingsHandler.hideStatusBar)
 		.alert(isPresented: $showDCAlert) {
@@ -574,8 +543,77 @@ struct ParsecView: View {
 			disconnect(isBackgroundDisconnect: true)
 		}
 		.edgesIgnoringSafeArea(.all)
+		.overlay(streamControls)
 		.overlay(streamSettings)
 
+	}
+
+	@ViewBuilder
+	var streamControls: some View {
+		if !isReconnecting && !connectionLost && !waitingForNetwork {
+			GeometryReader { space in
+				ZStack(alignment: .topLeading) {
+					if showMenu {
+						menuPanel
+							.padding(settingsStore.buttonsOnLeft ? .leading : .trailing, 48)
+							.placedWithButtons(in: space.size)
+					}
+					MovableButtons(space: space.size) { floatingButtons }
+				}
+			}
+			.padding()
+			.clearOfWindowControls(.top)
+			// In a corner the buttons fit beside the picture on a sideways iPhone. Further down is its camera.
+			.ignoresSafeArea(edges: [0, 1].contains(settingsStore.buttonsHeight) ? [.top, .horizontal] : .top)
+		}
+	}
+
+	var floatingButtons: some View {
+		VStack(spacing: 8) {
+			if !hideOverlay {
+				Button(action: {
+					if showMenu {
+						showMenu = false
+					} else {
+						showMenu = true
+						ParsecView.getHostUserData()
+					}
+				}) {
+					Image("IconTransparent")
+						.resizable()
+						.aspectRatio(contentMode: .fit)
+						.frame(width: 48, height: 48)
+						.background(Rectangle().fill(Color("BackgroundPrompt").opacity(showMenu ? 0.75 : 1)))
+						.cornerRadius(8)
+						.opacity(showMenu ? 1 : 0.25)
+				}
+				.accessibilityAction(named: "Move to the Other Side") { settingsStore.buttonsOnLeft.toggle() }
+			}
+			if !hideKeyboardButton {
+				Button(action: toggleKeyboard) {
+					Image(systemName: "keyboard")
+						.resizable()
+						.aspectRatio(contentMode: .fit)
+						.frame(width: 32, height: 32)
+						.foregroundColor(Color("Foreground"))
+						.padding(8)
+						.background(Rectangle().fill(Color("BackgroundPrompt").opacity(showKeyboard ? 0.75 : 0.5)))
+						.cornerRadius(8)
+				}
+				.accessibilityAction(named: "Move to the Other Side") { settingsStore.buttonsOnLeft.toggle() }
+			}
+			if koreanKeyboard && !hideOverlay {
+				Button(action: { parsecViewController.toggleKoreanInput() }) {
+					Text("한/영")
+						.font(.system(size: 16, weight: .semibold))
+						.foregroundColor(Color("Foreground"))
+						.padding(10)
+						.background(Rectangle().fill(Color("BackgroundPrompt").opacity(0.5)))
+						.cornerRadius(8)
+				}
+				.accessibilityLabel("Toggle Korean input on Windows")
+			}
+		}
 	}
 
 	// Part of the stream's own view, not a sheet: a sheet can take over the whole screen on a
@@ -923,10 +961,12 @@ struct ParsecView: View {
 	func offerHint(always: Bool = false) {
 		let menu = hideOverlay && (always || !menuSwipeHintShown)
 		let keyboard = hideKeyboardButton && (always || !keyboardHintShown)
-		guard menu || keyboard else { return }
+		let move = !moveHintShown && !(hideOverlay && hideKeyboardButton)
+		guard menu || keyboard || move else { return }
 		if menu { menuSwipeHintShown = true }
 		if keyboard { keyboardHintShown = true }
-		let text = [menu ? localizedString("Swipe from the left edge for the menu") : nil, keyboard ? localizedString("Tap with three fingers to show or hide the keyboard") : nil].compactMap { $0 }.joined(separator: "\n")
+		if move { moveHintShown = true }
+		let text = [menu ? localizedString("Swipe from the left edge for the menu") : nil, keyboard ? localizedString("Tap with three fingers to show or hide the keyboard") : nil, move ? localizedString("Drag the buttons to move them") : nil].compactMap { $0 }.joined(separator: "\n")
 		withAnimation { hint = text }
 		DispatchQueue.main.asyncAfter(deadline: .now() + (menu && keyboard ? 6 : 4)) {
 			withAnimation { hint = nil }

@@ -162,6 +162,8 @@
 "Reconnecting to %@..." = "%@에 다시 연결하는 중…";
 "OpenParsec will reconnect when you're back online" = "인터넷 연결이 복구되면 OpenParsec이 자동으로 다시 연결합니다.";
 "Swipe from the left edge for the menu" = "메뉴를 열려면 화면 왼쪽 가장자리에서 안쪽으로 쓸어 넘기세요.";
+"Drag the buttons to move them" = "버튼을 드래그해 원하는 위치로 옮길 수 있습니다.";
+"Move to the Other Side" = "반대쪽으로 이동";
 "Tap with three fingers to show or hide the keyboard" = "세 손가락으로 탭해 키보드를 표시하거나 숨기세요.";
 "Part of the screen is under the keyboard\nDrag ↕︎ to move it into view" = "키보드가 화면 일부를 가리고 있습니다.\n↕︎ 표시를 드래그해 가려진 부분을 화면 안으로 옮기세요.";
 "The mouse is not captured\nUse the app full screen, with no app in Slide Over" = "마우스 입력이 앱에 연결되지 않았습니다.\n다른 앱을 Slide Over로 띄우지 말고 앱을 전체 화면으로 사용하세요.";
