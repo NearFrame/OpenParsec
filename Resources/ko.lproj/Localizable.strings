@@ -305,3 +305,22 @@
 "OpenParsec %@, %@ on %@ %@, %@" = "OpenParsec %@, %@ · %@ %@ · %@";
 ", %d crash or hang reports attached" = ", 충돌 또는 멈춤 보고서 %d개 첨부";
 "OpenParsec connects directly to your computers on Wi-Fi to stream their desktop, audio, and controls." = "OpenParsec은 Wi-Fi를 통해 사용자의 컴퓨터에 직접 연결해 화면, 오디오 및 입력을 스트리밍합니다.";
+
+"Account" = "계정";
+"Log Out" = "로그아웃";
+"Log out of Parsec on this device?" = "이 기기에서 Parsec에서 로그아웃할까요?";
+"%d people connected" = "%d명 연결됨";
+"%d person connected" = "%d명 연결됨";
+"Computers" = "컴퓨터";
+"Couldn't load your computers (HTTP %d)" = "컴퓨터 목록을 불러오지 못했습니다(HTTP %d).";
+"Couldn't load your computers: %@" = "컴퓨터 목록을 불러오지 못했습니다: %@";
+"Couldn't load your computers: bad response" = "컴퓨터 목록을 불러오지 못했습니다: 잘못된 응답입니다.";
+"Forget Last Computer" = "마지막 컴퓨터 지우기";
+"No computers online" = "온라인 상태인 컴퓨터 없음";
+"Offline" = "오프라인";
+"Online" = "온라인";
+"Other computers" = "다른 컴퓨터";
+"Refresh" = "새로 고침";
+"Shared by %@" = "%@ 님이 공유함";
+"Updated at %@" = "%@에 업데이트됨";
+"Turn on hosting in the Parsec app on your computer, and sign in there with the same account." = "컴퓨터의 Parsec 앱에서 호스팅을 켜고 같은 계정으로 로그인하세요.";
