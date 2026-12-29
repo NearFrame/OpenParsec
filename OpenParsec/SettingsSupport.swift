@@ -64,6 +64,17 @@ extension View {
 }
 
 extension View {
+	// An iPad window has its close and resize controls over the top left corner. Toolbars make room for them, other
+	// views have to ask. This changes nothing in full screen or on an iPhone.
+	@ViewBuilder
+	func clearOfWindowControls(_ edge: Edge.Set) -> some View {
+		#if compiler(>=6.2)
+		if #available(iOS 26, *) { containerCornerOffset(edge, sizeToFit: true) } else { self }
+		#else
+		self
+		#endif
+	}
+
 	// Follows the rounding of the display where the system can tell.
 	@ViewBuilder
 	func clipConcentric(minimum: CGFloat) -> some View {

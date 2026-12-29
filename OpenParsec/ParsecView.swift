@@ -527,6 +527,7 @@ struct ParsecView: View {
 					Spacer()
 				}
 			}
+			.clearOfWindowControls(.top)
 			.zIndex(2)
 		}
 		.statusBarHidden(SettingsHandler.hideStatusBar)
