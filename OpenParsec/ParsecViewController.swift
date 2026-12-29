@@ -113,20 +113,30 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 
 	// False while the menu, settings or a message is over the picture. The pointer is let go then, so a
 	// mouse can reach them and the window controls, and its clicks stay off the computer.
-	var ownsScreen = true {
-		didSet {
-			guard ownsScreen != oldValue else { return }
-			gamePadController.mousePaused = !ownsScreen
+	private(set) var ownsScreen = true
+	private var wantsPointer = true
+	private var pointerChange: DispatchWorkItem?
+
+	func setOwnsScreen(_ owns: Bool, reconnecting: Bool = false) {
+		if owns != ownsScreen {
+			ownsScreen = owns
+			gamePadController.mousePaused = !owns
 			pointerInteraction?.invalidate()
-			for controller in [self, parent].compactMap({ $0 }) {
-				controller.setNeedsUpdateOfPrefersPointerLocked()
-				controller.setNeedsUpdateOfHomeIndicatorAutoHidden()
-			}
+			for controller in [self, parent].compactMap({ $0 }) { controller.setNeedsUpdateOfHomeIndicatorAutoHidden() }
 		}
+		pointerChange?.cancel()
+		let change = DispatchWorkItem { [weak self] in
+			guard let self, self.wantsPointer != owns else { return }
+			self.wantsPointer = owns
+			for controller in [self, self.parent].compactMap({ $0 }) { controller.setNeedsUpdateOfPrefersPointerLocked() }
+		}
+		pointerChange = change
+		// Most reconnects take a few seconds, so the pointer stays captured for those.
+		if reconnecting && !owns { DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: change) } else { change.perform() }
 	}
 	private var pointerInteraction: UIPointerInteraction?
 
-	override var prefersPointerLocked: Bool { ownsScreen }
+	override var prefersPointerLocked: Bool { wantsPointer }
 
 	var onPointerNotCaptured: (() -> Void)?
 	private var pointerHintShown = false

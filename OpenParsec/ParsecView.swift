@@ -506,7 +506,7 @@ struct ParsecView: View {
 		}
 		.statusBarHidden((pictureOnly || (showMenu && !menuShowsStatusBar)) && SettingsHandler.hideStatusBar)
 		.systemOverlaysHidden(pictureOnly)
-		.onChange(of: pictureOnly) { parsecViewController.ownsScreen = $0 }
+		.onChange(of: pictureOnly) { parsecViewController.setOwnsScreen($0, reconnecting: isReconnecting || connectionLost) }
 		.onChange(of: showDCAlert) { shown in
 			if shown { ended = true }
 		}
@@ -1033,7 +1033,7 @@ struct ParsecView: View {
 		appNote(isBackgroundDisconnect ? "[stream] disconnect in the background" : "[stream] disconnect")
 		// Before the list appears, so nothing depends on this view being torn down in time.
 		ended = true
-		parsecViewController.ownsScreen = false
+		parsecViewController.setOwnsScreen(false)
 		parsecViewController.setKeyboardVisible(false)
 		if !isBackgroundDisconnect {
 			ParsecBackgroundManager.shared.endSession()
