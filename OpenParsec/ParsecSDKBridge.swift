@@ -289,10 +289,16 @@ class ParsecSDKBridge: ParsecService {
 		return status
 	}
 
+	private func send(_ message: inout ParsecMessage) {
+		// Hardware keyboards, mice and controllers keep reporting input behind the lock screen.
+		guard !AppLock.shared.isLocked || message.type == MESSAGE_RELEASE else { return }
+		ParsecClientSendMessage(_parsec, &message)
+	}
+
 	func sendReleaseMessage() {
 		var msg = ParsecMessage()
 		msg.type = MESSAGE_RELEASE
-		ParsecClientSendMessage(_parsec, &msg)
+		send(&msg)
 		isVirtualShiftOn = false
 		DispatchQueue.main.async {
 			NotificationCenter.default.post(name: NSNotification.Name("ParsecInputReleased"), object: nil)
@@ -579,7 +585,7 @@ class ParsecSDKBridge: ParsecService {
 		buttonMessage.type = MESSAGE_MOUSE_BUTTON
 		buttonMessage.mouseButton.button = button
 		buttonMessage.mouseButton.pressed = pressed
-		ParsecClientSendMessage(_parsec, &buttonMessage)
+		send(&buttonMessage)
 	}
 
 	func sendMouseDelta(_ dx: Int32, _ dy: Int32) {
@@ -623,7 +629,7 @@ class ParsecSDKBridge: ParsecService {
 		motionMessage.type = MESSAGE_MOUSE_MOTION
 		motionMessage.mouseMotion.x = x
 		motionMessage.mouseMotion.y = y
-		ParsecClientSendMessage(_parsec, &motionMessage)
+		send(&motionMessage)
 	}
 
 	private func pulledInside(_ x: Int32, _ y: Int32) -> (x: Int32, y: Int32) {
@@ -646,7 +652,7 @@ class ParsecSDKBridge: ParsecService {
 		motionMessage.mouseMotion.x = dx
 		motionMessage.mouseMotion.y = dy
 		motionMessage.mouseMotion.relative = true
-		ParsecClientSendMessage(_parsec, &motionMessage)
+		send(&motionMessage)
 	}
 
 	func getKeyCodeByText(text: String) -> (ParsecKeycode?, Bool) {
@@ -690,20 +696,20 @@ class ParsecSDKBridge: ParsecService {
 		let sendShift = !isVirtualShiftOn && useShift
 		if sendShift {
 			keyboardMessagePress.keyboard = ParsecKeyboardMessage(code: KEY_LSHIFT, mod: MOD_NONE, pressed: true, __pad: (0, 0, 0))
-			ParsecClientSendMessage(_parsec, &keyboardMessagePress)
+			send(&keyboardMessagePress)
 		}
 		keyboardMessagePress.keyboard = ParsecKeyboardMessage(code: keyCode, mod: MOD_NONE, pressed: true, __pad: (0, 0, 0))
-		ParsecClientSendMessage(_parsec, &keyboardMessagePress)
+		send(&keyboardMessagePress)
 
 		// add release delay in case some games ignore instant key release
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
 			var release = ParsecMessage()
 			release.type = MESSAGE_KEYBOARD
 			release.keyboard = ParsecKeyboardMessage(code: keyCode, mod: MOD_NONE, pressed: false, __pad: (0, 0, 0))
-			ParsecClientSendMessage(self._parsec, &release)
+			self.send(&release)
 			if sendShift {
 				release.keyboard = ParsecKeyboardMessage(code: KEY_LSHIFT, mod: MOD_NONE, pressed: false, __pad: (0, 0, 0))
-				ParsecClientSendMessage(self._parsec, &release)
+				self.send(&release)
 			}
 		}
 	}
@@ -723,7 +729,7 @@ class ParsecSDKBridge: ParsecService {
 		keyboardMessagePress.type = MESSAGE_KEYBOARD
 		keyboardMessagePress.keyboard.pressed = isOn
 		keyboardMessagePress.keyboard.code = keyCode
-		ParsecClientSendMessage(_parsec, &keyboardMessagePress)
+		send(&keyboardMessagePress)
 
 	}
 
@@ -738,7 +744,7 @@ class ParsecSDKBridge: ParsecService {
 		keyboardMessagePress.keyboard.pressed = event.isPressBegin
 		capsLock = event.input?.modifierFlags.contains(.alphaShift) == true
 		keyboardMessagePress.keyboard.mod = capsLock ? MOD_CAPS : MOD_NONE
-		ParsecClientSendMessage(_parsec, &keyboardMessagePress)
+		send(&keyboardMessagePress)
 	}
 
 	func sendKeyboardMessage(keyCode: UInt32, pressed: Bool)
@@ -748,7 +754,7 @@ class ParsecSDKBridge: ParsecService {
 		keyboardMessagePress.keyboard.code = ParsecKeycode(keyCode)
 		keyboardMessagePress.keyboard.pressed = pressed
 		keyboardMessagePress.keyboard.mod = capsLock ? MOD_CAPS : MOD_NONE
-		ParsecClientSendMessage(_parsec, &keyboardMessagePress)
+		send(&keyboardMessagePress)
 	}
 	
 	func sendGameControllerButtonMessage(controllerId: UInt32, _ button:ParsecGamepadButton, pressed: Bool)
@@ -758,7 +764,7 @@ class ParsecSDKBridge: ParsecService {
 		pmsg.gamepadButton.id = controllerId
 		pmsg.gamepadButton.button = button
 		pmsg.gamepadButton.pressed = pressed
-		ParsecClientSendMessage(_parsec, &pmsg)
+		send(&pmsg)
 	}
 
 	/*static func sendGameControllerTriggerButtonMessage(controllerId: UInt32, _ button:ParsecGamepadAxis, pressed: Bool)
@@ -768,7 +774,7 @@ class ParsecSDKBridge: ParsecService {
 		pmsg.gamepadAxis.id = controllerId
 		pmsg.gamepadAxis.button = button
 		pmsg.gamepadAxis.pressed = pressed
-		ParsecClientSendMessage(_parsec, &pmsg)
+		send(&pmsg)
 	}*/
 
 	func sendGameControllerAxisMessage(controllerId: UInt32, _ button: ParsecGamepadAxis, _ value: Int16) {
@@ -777,7 +783,7 @@ class ParsecSDKBridge: ParsecService {
 		pmsg.gamepadAxis.id = controllerId
 		pmsg.gamepadAxis.axis = button
 		pmsg.gamepadAxis.value = value
-		ParsecClientSendMessage(_parsec, &pmsg)
+		send(&pmsg)
 	}
 
 	func sendGameControllerStateMessage(controllerId: UInt32, buttons: UInt16, thumbLX: Int16, thumbLY: Int16, thumbRX: Int16, thumbRY: Int16, leftTrigger: UInt8, rightTrigger: UInt8) {
@@ -791,14 +797,14 @@ class ParsecSDKBridge: ParsecService {
 		pmsg.gamepadState.thumbRY = thumbRY
 		pmsg.gamepadState.leftTrigger = leftTrigger
 		pmsg.gamepadState.rightTrigger = rightTrigger
-		ParsecClientSendMessage(_parsec, &pmsg)
+		send(&pmsg)
 	}
 
 	func sendGameControllerUnplugMessage(controllerId: UInt32) {
 	    var pmsg = ParsecMessage()
 		pmsg.type = MESSAGE_GAMEPAD_UNPLUG
 		pmsg.gamepadUnplug.id = controllerId
-		ParsecClientSendMessage(_parsec, &pmsg)
+		send(&pmsg)
 	}
 
 	func sendWheelMsg(x: Int32, y: Int32) {
@@ -806,7 +812,7 @@ class ParsecSDKBridge: ParsecService {
 		pmsg.type = MESSAGE_MOUSE_WHEEL
 		pmsg.mouseWheel.x = x
 		pmsg.mouseWheel.y = y
-		ParsecClientSendMessage(_parsec, &pmsg)
+		send(&pmsg)
 	}
 
 	func startBackgroundTask() {

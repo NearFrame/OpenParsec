@@ -36,6 +36,7 @@ final class SettingsStore: ObservableObject {
 			"startMuted": false,
 			"backgroundAudio": false,
 			"clipboardSync": false,
+			"appLock": false,
 			"autoReconnectEnabled": true,
 			"errorPrompts": false,
 			"showConnectionLog": true,
@@ -201,6 +202,11 @@ final class SettingsStore: ObservableObject {
 		set { store(newValue, "clipboardSync") }
 	}
 
+	var appLock: Bool {
+		get { defaults.bool(forKey: "appLock") }
+		set { store(newValue, "appLock") }
+	}
+
 	var autoReconnect: Bool {
 		get { defaults.bool(forKey: "autoReconnectEnabled") }
 		set { store(newValue, "autoReconnectEnabled") }
@@ -263,6 +269,7 @@ struct SettingsHandler {
 	static var startMuted: Bool { get { SettingsStore.shared.startMuted } set { SettingsStore.shared.startMuted = newValue } }
 	static var backgroundAudio: Bool { get { SettingsStore.shared.backgroundAudio } set { SettingsStore.shared.backgroundAudio = newValue } }
 	static var clipboardSync: Bool { get { SettingsStore.shared.clipboardSync } set { SettingsStore.shared.clipboardSync = newValue } }
+	static var appLock: Bool { get { SettingsStore.shared.appLock } set { SettingsStore.shared.appLock = newValue } }
 	static var autoReconnect: Bool { get { SettingsStore.shared.autoReconnect } set { SettingsStore.shared.autoReconnect = newValue } }
 	static var errorPrompts: Bool { get { SettingsStore.shared.errorPrompts } set { SettingsStore.shared.errorPrompts = newValue } }
 	static var showConnectionLog: Bool { get { SettingsStore.shared.showConnectionLog } set { SettingsStore.shared.showConnectionLog = newValue } }

@@ -46,6 +46,7 @@ final class ClipboardSync {
 		let pasteboard = UIPasteboard.general
 		guard pasteboard.changeCount != lastChangeCount,
 			UIApplication.shared.applicationState == .active,
+			!AppLock.shared.isLocked,
 			CParsec.getStatus() == PARSEC_OK else { return }
 
 		// Mark it seen before reading, so a declined paste prompt is not repeated every poll.

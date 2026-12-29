@@ -222,6 +222,12 @@ struct SettingsView: View {
 									Toggle("", isOn: $settings.clipboardSync)
 										.frame(width: 80)
 								}
+								if settings.appLock || AppLock.shared.isAvailable {
+									CatItem("App Lock") {
+										Toggle("", isOn: Binding(get: { settings.appLock }, set: { AppLock.shared.setEnabled($0) }))
+											.frame(width: 80)
+									}
+								}
 							}
 							CatTitle("Developer")
 							CatList {
