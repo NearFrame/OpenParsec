@@ -36,9 +36,12 @@ struct SettingsView: View {
 					}
 					Section {
 					} footer: {
-						Text(Self.versionInfo)
-							.frame(maxWidth: .infinity)
-							.textSelection(.enabled)
+						VStack(spacing: 12) {
+							LogoMark(height: 44)
+							Wordmark(height: 16)
+							Text(Self.versionInfo).textSelection(.enabled)
+						}
+						.frame(maxWidth: .infinity)
 					}
 				}
 				.listRowBackground(rowBackground)
