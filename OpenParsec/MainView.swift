@@ -47,7 +47,7 @@ struct MainView: View {
 	@State private var lastHostShown: String?
 
 	var busy: Bool {
-		isConnecting || inSettings
+		isConnecting
 	}
 
 	init(_ controller: ContentView?) {
@@ -108,7 +108,7 @@ struct MainView: View {
 						}
 					}
 					Spacer()
-					Button(action: { withAnimation(.easeInOut(duration: 0.24)) { inSettings = true } }, label: { Image(systemName: "gear") })
+					Button(action: { inSettings = true }, label: { Image(systemName: "gear") })
 						.padding()
 				}
 				.foregroundColor(Color("AccentColor"))
@@ -424,9 +424,6 @@ struct MainView: View {
 			}
 			.disabled(busy) // disable view if busy
 
-			// Settings screen
-			SettingsView(visible: $inSettings)
-
 			// Loading elements
 			if isConnecting {
 				VStack(spacing: 12) {
@@ -455,6 +452,9 @@ struct MainView: View {
 			}
 		}
 		.foregroundColor(Color("Foreground"))
+		.sheet(isPresented: $inSettings) {
+			SettingsView { inSettings = false }
+		}
 	}
 
 	func initView() {

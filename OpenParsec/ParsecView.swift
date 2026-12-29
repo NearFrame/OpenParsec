@@ -573,8 +573,32 @@ struct ParsecView: View {
 			disconnect(isBackgroundDisconnect: true)
 		}
 		.edgesIgnoringSafeArea(.all)
-		.overlay(SettingsView(visible: $showSettings))
+		.overlay(streamSettings)
 
+	}
+
+	// Part of the stream's own view, not a sheet: a sheet can take over the whole screen on a
+	// sideways iPhone, and ParsecViewController drops its keyboard observers once it is covered.
+	var streamSettings: some View {
+		ZStack(alignment: .topTrailing) {
+			if showSettings {
+				Color.black.opacity(0.35)
+					.ignoresSafeArea()
+					.onTapGesture(perform: closeSettings)
+					.transition(.passthroughRemoval())
+				SettingsView(overStream: true, close: closeSettings)
+					.frame(maxWidth: 420, maxHeight: 760)
+					.clipConcentric(minimum: 28)
+					.shadow(color: .black.opacity(0.5), radius: 30)
+					.padding(10)
+					.transition(.passthroughRemoval(offset: 440))
+			}
+		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+	}
+
+	private func closeSettings() {
+		withAnimation(.easeInOut(duration: 0.24)) { showSettings = false }
 	}
 
 	var menuPanel: some View {
