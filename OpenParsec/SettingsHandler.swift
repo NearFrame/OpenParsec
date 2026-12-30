@@ -30,6 +30,8 @@ final class SettingsStore: ObservableObject {
 			"scrollSensitivity": 1.5,
 			"preferredFramesPerSecond": 60,
 			"showKeyboardButton": true,
+			"buttonsOnLeft": true,
+			"buttonsHeight": 0.0,
 			"alwaysShowStatus": false,
 			"showRenderStats": false,
 			"enablePiP": false,
@@ -169,6 +171,17 @@ final class SettingsStore: ObservableObject {
 	var showKeyboardButton: Bool {
 		get { defaults.bool(forKey: "showKeyboardButton") }
 		set { store(newValue, "showKeyboardButton") }
+	}
+
+	// Where the buttons over the stream were dragged to: a side, and how far down it from 0 to 1.
+	var buttonsOnLeft: Bool {
+		get { defaults.bool(forKey: "buttonsOnLeft") }
+		set { store(newValue, "buttonsOnLeft") }
+	}
+
+	var buttonsHeight: Double {
+		get { defaults.double(forKey: "buttonsHeight") }
+		set { store(newValue, "buttonsHeight") }
 	}
 
 	var alwaysShowStatus: Bool {

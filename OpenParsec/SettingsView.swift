@@ -1,276 +1,328 @@
 import SwiftUI
 
 struct SettingsView: View {
-	@Binding var visible: Bool
+	// Over the stream this is a panel, not a system sheet, so it draws its own background.
+	var overStream = false
+	let close: () -> Void
 	@ObservedObject private var settings = SettingsStore.shared
 
-	let resolutionChoices: [Choice<ParsecResolution>]
-
-	init(visible: Binding<Bool>) {
-		_visible = visible
-		var tmp: [Choice<ParsecResolution>] = []
-		for res in ParsecResolution.resolutions {
-			tmp.append(Choice(res.desc, res))
+	var body: some View {
+		Navigation {
+			Form {
+				Group {
+					Section {
+						ChoiceRow("Resolution", selection: $settings.resolution, options: ParsecResolution.resolutions.map { ($0.desc, $0) })
+						ChoiceRow("Bitrate", selection: $settings.bitrate, options: [("Host Default", 0)] + ParsecResolution.bitrates.map { (localizedFormat("%d Mbps", $0), $0) })
+						ChoiceRow("Frame Rate", selection: $settings.preferredFramesPerSecond, options: [("Auto (Device Max)", 0)] + [120, 60, 30].map { (localizedFormat("%d FPS", $0), $0) })
+						ChoiceRow("Scaling", selection: $settings.videoScaling, options: [
+							("Fit", .fit), ("Fill", .fill), ("Stretch", .stretch)
+						])
+						page("Video Decoding", "cpu") { VideoSettings() }
+					} header: {
+						Text("Picture")
+					} footer: {
+						Text("Your computer's display has to support the resolution and frame rate you pick.")
+					}
+					Section("Controls") {
+						page("Touch & Pointer", "hand.point.up.left", value: settings.cursorMode == .direct ? "Direct" : "Touchpad") { PointerSettings() }
+						page("Keyboard", "keyboard") { KeyboardSettings() }
+						page("Controller", "gamecontroller") { ControllerSettings() }
+						page("On-Screen Buttons", "square.on.square") { OverlaySettings() }
+					}
+					Section("App") {
+						page("Sound & Background", "speaker.wave.2") { PlaybackSettings() }
+						page("Privacy", "lock") { PrivacySettings() }
+						page("Connection", "network") { ConnectionSettings() }
+					}
+					Section {
+					} footer: {
+						VStack(spacing: 12) {
+							LogoMark(height: 44)
+							Wordmark(height: 16)
+							Text(Self.versionInfo).textSelection(.enabled)
+						}
+						.frame(maxWidth: .infinity)
+					}
+				}
+				.listRowBackground(rowBackground)
+			}
+			.raisedForm(overStream)
+			.navigationTitle("Settings")
+			.navigationBarTitleDisplayMode(.inline)
+			.closeButton(close)
 		}
-		resolutionChoices = tmp
+		.toggleStyle(SwitchToggleStyle(tint: Color("AccentColor")))
+	}
+
+	private var rowBackground: Color? { overStream ? .raisedRow : nil }
+
+	private func page<Content: View>(_ title: LocalizedStringKey, _ icon: String, value: LocalizedStringKey? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
+		NavigationLink {
+			Form {
+				Group(content: content).listRowBackground(rowBackground)
+			}
+			.raisedForm(overStream)
+			.navigationTitle(title)
+			.navigationBarTitleDisplayMode(.inline)
+		} label: {
+			HStack {
+				Label(title, systemImage: icon)
+				Spacer(minLength: 8)
+				if let value { Text(value).foregroundStyle(.secondary) }
+			}
+		}
+	}
+
+	static var versionInfo: String {
+		let info = Bundle.main.infoDictionary
+		let version = info?["CFBundleShortVersionString"] as? String ?? "Unknown version"
+		let commit = info?["GitCommitInfo"] as? String ?? "Unknown commit"
+		return localizedFormat("Version %@-%@", version, commit)
+	}
+}
+
+private extension View {
+	@ViewBuilder
+	func raisedForm(_ raised: Bool) -> some View {
+		if #available(iOS 16, *), raised { scrollContentBackground(.hidden).background(Color.raisedBackground) } else { self }
+	}
+}
+
+// MARK: - Rows
+
+private struct ChoiceRow<Value: Hashable>: View {
+	let title: LocalizedStringKey
+	@Binding var selection: Value
+	let options: [(label: String, value: Value)]
+
+	init(_ title: LocalizedStringKey, selection: Binding<Value>, options: [(String, Value)]) {
+		self.title = title
+		_selection = selection
+		self.options = options.map { (label: $0.0, value: $0.1) }
 	}
 
 	var body: some View {
-		ZStack {
-			if visible {
-				// Background
-				Rectangle()
-					.fill(Color.init(red: 0, green: 0, blue: 0, opacity: 0.67))
-					.edgesIgnoringSafeArea(.all)
+		Picker(title, selection: $selection) {
+			ForEach(options, id: \.value) { option in
+				Text(localizedString(option.label)).tag(option.value)
 			}
 		}
-
-		ZStack {
-			if visible {
-				// Main controls
-				VStack {
-					// Navigation controls
-					ZStack {
-						Rectangle()
-							.fill(Color("BackgroundTab"))
-							.frame(height: 52)
-							.shadow(color: Color("Shading"), radius: 4, y: 6)
-						ZStack {
-							HStack {
-								Button(action: saveAndExit, label: { Image(systemName: "xmark").scaleEffect(x: -1) })
-								 .padding()
-								Spacer()
-							}
-							Text("Settings")
-								.multilineTextAlignment(.center)
-								.foregroundColor(Color("Foreground"))
-								.font(.system(size: 20, weight: .medium))
-							Spacer()
-						}
-						.foregroundColor(Color("AccentColor"))
-					}
-					.zIndex(1)
-
-					ScrollView {
-						VStack {
-							CatTitle("Touch & Mouse")
-							CatList {
-								CatItem("Touch Mode") {
-									MultiPicker(selection: $settings.cursorMode, options:
-									[
-										Choice("Touchpad", CursorMode.touchpad),
-										Choice("Direct", CursorMode.direct)
-									])
-								}
-								CatItem("Right Click") {
-									MultiPicker(selection: $settings.rightClickPosition, options:
-									[
-										Choice("First Finger", RightClickPosition.firstFinger),
-										Choice("Middle", RightClickPosition.middle),
-										Choice("Second Finger", RightClickPosition.secondFinger)
-									])
-								}
-								CatItem("Cursor Momentum") {
-									Toggle("", isOn: $settings.cursorMomentum)
-										.frame(width: 80)
-								}
-								CatItem("Tap to Drag") {
-									Toggle("", isOn: $settings.tapToDrag)
-										.frame(width: 80)
-								}
-								CatSlider("Pointer Speed", value: $settings.mouseSensitivity, in: 0.1...4, step: 0.1)
-								CatSlider("Cursor Size", value: $settings.cursorScale, in: 0.1...4, step: 0.1)
-								CatSlider("Scroll Speed", value: $settings.scrollSensitivity, in: 0.5...5, step: 0.5)
-								CatItem("Reverse Scrolling") {
-									Toggle("", isOn: $settings.reverseScrollDirection)
-										.frame(width: 80)
-								}
-								CatItem("Pinch to Zoom") {
-									Toggle("", isOn: $settings.zoomEnabled)
-										.frame(width: 80)
-								}
-							}
-							CatTitle("Keyboard")
-							CatList {
-								CatItem("Show Keyboard Button") {
-									Toggle("", isOn: $settings.showKeyboardButton)
-										.frame(width: 80)
-								}
-								CatItem("Option Key as Command") {
-									Toggle("", isOn: $settings.optionAsCommand)
-										.frame(width: 80)
-								}
-								CatItem("Windows Korean Keyboard") {
-									Toggle("", isOn: $settings.koreanKeyboard)
-										.frame(width: 80)
-								}
-								if settings.koreanKeyboard {
-									Text("Right Alt, 한/영, Shift+Space and Ctrl+Space toggle the host IME. Use Korean 101-key Type 1 on Windows. Overrides Option Key as Command during a stream.")
-										.font(.footnote)
-										.padding(8)
-									CatItem("Backtick (~) as 한/영") {
-										Toggle("", isOn: $settings.koreanBacktick)
-											.frame(width: 80)
-									}
-									Text("Enable only if your keyboard sends ~ for 한/영. This also remaps the real backtick key.")
-										.font(.footnote)
-										.padding(8)
-								}
-								CatItem("Caps Lock as Esc / Fn (Experimental)") {
-									Toggle("", isOn: $settings.capsEscapeFn)
-										.frame(width: 80)
-								}
-								if settings.capsEscapeFn {
-									Text("Tap Caps Lock for Esc. Hold Caps Lock with 1–9, 0, − or = for F1–F12. Other modifiers still work, e.g. Shift+Caps Lock+5 for Shift+F5. Replaces normal Caps Lock and overrides Option Key as Command during a stream. Turn off iPad's Caps Lock language switching if it intercepts the key.")
-										.font(.footnote)
-										.padding(8)
-								}
-							}
-							CatTitle("Controller")
-							CatList {
-								CatItem("Legacy Gamepad Input") {
-									Toggle("", isOn: $settings.legacyGamepadInput)
-										.frame(width: 80)
-								}
-								Text("Off: the whole controller (sticks, triggers, buttons) is sent as one state, so analog sticks reach the host. Turn on only if buttons stop working with your host.")
-									.font(.footnote)
-									.padding(8)
-							}
-							CatTitle("Video")
-							CatList {
-								CatItem("Renderer") {
-									SegmentPicker(selection: $settings.renderer, options: [
-										Choice("OpenGL", RendererType.opengl),
-										Choice("Metal", RendererType.metal)
-									])
-									.frame(width: 165)
-								}
-								CatItem("Resolution") {
-									MultiPicker(selection: $settings.resolution, options: resolutionChoices)
-								}
-								CatItem("Bitrate") {
-										MultiPicker(selection: $settings.bitrate, options: [Choice("Host Default", 0)] + ParsecResolution.bitrates.map { Choice(localizedFormat("%d Mbps", $0), $0) })
-								}
-								CatItem("Frame Rate") {
-									MultiPicker(selection: $settings.preferredFramesPerSecond, options:
-									[
-										Choice("Auto (Device Max)", 0),
-										Choice(localizedFormat("%d FPS", 120), 120),
-										Choice(localizedFormat("%d FPS", 60), 60),
-										Choice(localizedFormat("%d FPS", 30), 30)
-									])
-								}
-								CatItem("Constant Frame Rate") {
-									Toggle("", isOn: $settings.constantFps)
-										.frame(width: 80)
-								}
-								CatItem("Picture") {
-									MultiPicker(selection: $settings.videoScaling, options:
-									[
-										Choice("Fit", VideoScaling.fit),
-										Choice("Fill", VideoScaling.fill),
-										Choice("Stretch", VideoScaling.stretch)
-									])
-								}
-								CatItem("Codec") {
-									MultiPicker(selection: $settings.decoder, options:
-									[
-										Choice("H.264", DecoderPref.h264),
-										Choice("Prefer H.265", DecoderPref.h265)
-									])
-								}
-							}
-							CatTitle("During a Stream")
-							CatList {
-								CatItem("Show Stream Stats") {
-									Toggle("", isOn: $settings.alwaysShowStatus)
-										.frame(width: 80)
-								}
-								CatItem("Show Render Stats") {
-									Toggle("", isOn: $settings.showRenderStats)
-										.frame(width: 80)
-								}
-								CatItem("Show Menu Button") {
-									Toggle("", isOn: Binding(get: { !settings.noOverlay }, set: { settings.noOverlay = !$0 }))
-										.frame(width: 80)
-								}
-								CatItem("Menu Edge Swipe") {
-									MultiPicker(selection: $settings.menuSwipeEdge, options:
-									[
-										Choice("Off", MenuSwipeEdge.off),
-										Choice("Left Edge", MenuSwipeEdge.left),
-										Choice("Right Edge", MenuSwipeEdge.right)
-									])
-								}
-								CatItem(UIDevice.current.userInterfaceIdiom == .pad ? "Hide iPad Status Bar" : "Hide iPhone Status Bar") {
-									Toggle("", isOn: $settings.hideStatusBar)
-										.frame(width: 80)
-								}
-								CatItem("Picture in Picture") {
-									Toggle("", isOn: $settings.enablePiP)
-										.frame(width: 80)
-								}
-								CatItem("Background Audio") {
-									Toggle("", isOn: $settings.backgroundAudio)
-										.frame(width: 80)
-								}
-								CatItem("Start Muted") {
-									Toggle("", isOn: $settings.startMuted)
-										.frame(width: 80)
-								}
-								CatItem("Sync Clipboard") {
-									Toggle("", isOn: $settings.clipboardSync)
-										.frame(width: 80)
-								}
-							}
-							CatTitle("Developer")
-							CatList {
-								CatItem("Auto Reconnect") {
-									Toggle("", isOn: $settings.autoReconnect)
-										.frame(width: 80)
-								}
-								if settings.autoReconnect {
-									CatItem("Show Reconnect Errors") {
-										Toggle("", isOn: $settings.errorPrompts)
-											.frame(width: 80)
-									}
-								}
-								CatItem("Show Connection Log") {
-									Toggle("", isOn: $settings.showConnectionLog)
-										.frame(width: 80)
-								}
-								CatItem("Connection Log") {
-									Button(action: shareConnectionLog) {
-										Text("Share")
-											.foregroundColor(Color("AccentColor"))
-									}
-								}
-							}
-							Text(getVersionInfo())
-								.multilineTextAlignment(.center)
-								.opacity(0.5)
-								.padding()
-						}
-					}
-                    .foregroundColor(Color("Foreground"))
-				}
-				.background(Rectangle().fill(Color("BackgroundGray")))
-				.cornerRadius(8)
-				.padding()
-			}
-		}
-        .preferredColorScheme(appScheme)
-		.scaleEffect(visible ? 1 : 0, anchor: .zero)
+		.pickerStyle(.menu)
+		.tint(.secondary)
 	}
+}
 
-	func saveAndExit() {
-		// SettingsHandler.renderer = renderer
-		withAnimation(.easeInOut(duration: 0.24)) {
-			visible = false
+private struct SliderRow: View {
+	let title: LocalizedStringKey
+	@Binding var value: Double
+	let range: ClosedRange<Double>
+	let step: Double
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 6) {
+			HStack {
+				Text(title)
+				Spacer(minLength: 8)
+				Text("\(value, specifier: "%.1f")×").monospacedDigit().foregroundStyle(.secondary)
+			}
+			Slider(value: $value, in: range, step: step) { Text(title) }
+		}
+		.padding(.vertical, 4)
+	}
+}
+
+// MARK: - Pages
+
+private struct VideoSettings: View {
+	@ObservedObject private var settings = SettingsStore.shared
+
+	var body: some View {
+		Section {
+			ChoiceRow("Codec", selection: $settings.decoder, options: [("H.264", .h264), ("Prefer H.265", .h265)])
+		} footer: {
+			Text("H.265 looks better at the same bitrate if your computer supports it. Changing this during a stream reconnects.")
+		}
+		Section {
+			Toggle("Constant Frame Rate", isOn: $settings.constantFps)
+		} footer: {
+			Text("Your computer keeps sending frames when nothing on screen changes. Uses more data.")
+		}
+		Section {
+			ChoiceRow("Renderer", selection: $settings.renderer, options: [("Metal", .metal), ("OpenGL", .opengl)])
+		} footer: {
+			Text("Use OpenGL only if the picture has problems with Metal. Applies to the next stream.")
+		}
+	}
+}
+
+private struct PointerSettings: View {
+	@ObservedObject private var settings = SettingsStore.shared
+
+	var body: some View {
+		Section {
+			Picker("Touch Mode", selection: $settings.cursorMode) {
+				Text("Touchpad").tag(CursorMode.touchpad)
+				Text("Direct").tag(CursorMode.direct)
+			}
+			.pickerStyle(.segmented)
+			.listRowBackground(Color.clear)
+			.listRowInsets(EdgeInsets())
+		} footer: {
+			Text(settings.cursorMode == .direct
+				? "Tap anywhere to click there."
+				: "Drag to move the pointer like a laptop touchpad, and tap to click.")
+		}
+		Section("Speed & Size") {
+			SliderRow(title: "Pointer Speed", value: $settings.mouseSensitivity, range: 0.1...4, step: 0.1)
+			SliderRow(title: "Scroll Speed", value: $settings.scrollSensitivity, range: 0.5...5, step: 0.5)
+			SliderRow(title: "Cursor Size", value: $settings.cursorScale, range: 0.1...4, step: 0.1)
+		}
+		Section("Gestures") {
+			Toggle("Pinch to Zoom", isOn: $settings.zoomEnabled)
+			Toggle("Reverse Scrolling", isOn: $settings.reverseScrollDirection)
+			if settings.cursorMode == .touchpad {
+				Toggle("Keep Gliding After a Flick", isOn: $settings.cursorMomentum)
+				Toggle("Double-Tap and Drag", isOn: $settings.tapToDrag)
+			}
+		}
+		Section {
+			ChoiceRow("Right Click Lands At", selection: $settings.rightClickPosition, options: [
+				("First Finger", .firstFinger), ("Middle", .middle), ("Second Finger", .secondFinger)
+			])
+		} footer: {
+			Text("Tap with two fingers to right click.")
+		}
+	}
+}
+
+private struct KeyboardSettings: View {
+	@ObservedObject private var settings = SettingsStore.shared
+
+	var body: some View {
+		Section {
+			Toggle("Option Key as Command", isOn: $settings.optionAsCommand)
+		} footer: {
+			Text("Option on a hardware keyboard acts as Command, or as the Windows key.")
+		}
+		Section {
+			Toggle("Caps Lock as Esc and Fn", isOn: $settings.capsEscapeFn)
+		} footer: {
+			Text(settings.capsEscapeFn
+				? "Tap Caps Lock for Esc. Hold Caps Lock with 1–9, 0, − or = for F1–F12. Other modifiers still work, e.g. Shift+Caps Lock+5 for Shift+F5. Replaces normal Caps Lock and overrides Option Key as Command during a stream. Turn off iPad's Caps Lock language switching if it intercepts the key."
+				: "Experimental. For hardware keyboards without Esc or function keys.")
+		}
+		Section {
+			Toggle("Windows Korean Keyboard", isOn: $settings.koreanKeyboard)
+			if settings.koreanKeyboard {
+				Toggle("Backtick (~) as 한/영", isOn: $settings.koreanBacktick)
+			}
+		} footer: {
+			if settings.koreanKeyboard {
+				Text("Right Alt, 한/영, Shift+Space and Ctrl+Space toggle the host IME. Use Korean 101-key Type 1 on Windows. Overrides Option Key as Command during a stream.")
+			}
+		}
+	}
+}
+
+private struct ControllerSettings: View {
+	@ObservedObject private var settings = SettingsStore.shared
+
+	var body: some View {
+		Section {
+			Toggle("Legacy Gamepad Input", isOn: $settings.legacyGamepadInput)
+		} footer: {
+			Text("Leave this off unless your controller's buttons don't work. Analog sticks may stop working when it's on.")
+		}
+	}
+}
+
+private struct OverlaySettings: View {
+	@ObservedObject private var settings = SettingsStore.shared
+
+	var body: some View {
+		Section {
+			Toggle("Show Menu Button", isOn: Binding(get: { !settings.noOverlay }, set: { settings.noOverlay = !$0 }))
+			Toggle("Show Keyboard Button", isOn: $settings.showKeyboardButton)
+		} footer: {
+			switch settings.menuSwipeEdge {
+			case .left: Text("Without the buttons, swipe in from the left edge for the menu and tap with three fingers for the keyboard.")
+			case .right: Text("Without the buttons, swipe in from the right edge for the menu and tap with three fingers for the keyboard.")
+			case .off: Text("Without the buttons, tap with three fingers for the keyboard. Turn on Menu Edge Swipe to reach the menu.")
+			}
+		}
+		Section {
+			ChoiceRow("Menu Edge Swipe", selection: $settings.menuSwipeEdge, options: [
+				("Off", .off), ("Left Edge", .left), ("Right Edge", .right)
+			])
+			Toggle("Hide Status Bar", isOn: $settings.hideStatusBar)
+		} footer: {
+			Text("The status bar only hides while you're connected.")
+		}
+		Section {
+			Toggle("Show Stream Stats", isOn: $settings.alwaysShowStatus)
+			Toggle("Show Render Stats", isOn: $settings.showRenderStats)
+		} footer: {
+			Text("Stream stats show delay, frame rate and bitrate along the top of the screen. Render stats add drawing details for troubleshooting.")
+		}
+	}
+}
+
+private struct PlaybackSettings: View {
+	@ObservedObject private var settings = SettingsStore.shared
+
+	var body: some View {
+		Section {
+			Toggle("Start Muted", isOn: $settings.startMuted)
+			Toggle("Background Audio", isOn: $settings.backgroundAudio)
+		} footer: {
+			Text("Background audio keeps playing your computer's sound when you switch apps.")
+		}
+		Section {
+			Toggle("Picture in Picture", isOn: $settings.enablePiP)
+		} footer: {
+			Text("Shows the stream in a small window when you leave the app. Changing this during a stream reconnects.")
+		}
+	}
+}
+
+private struct PrivacySettings: View {
+	@ObservedObject private var settings = SettingsStore.shared
+
+	var body: some View {
+		Section {
+			Toggle("Sync Clipboard", isOn: $settings.clipboardSync)
+		} footer: {
+			Text("Text you copy on this device can be pasted on your computer, and the other way round. Your computer sees everything you copy while a stream is open.")
+		}
+	}
+}
+
+private struct ConnectionSettings: View {
+	@ObservedObject private var settings = SettingsStore.shared
+
+	var body: some View {
+		Section {
+			Toggle("Connect When the App Opens", isOn: $settings.autoConnectOnLaunch)
+		} footer: {
+			Text("Goes back to your last computer if you left without disconnecting.")
+		}
+		Section {
+			Toggle("Auto Reconnect", isOn: $settings.autoReconnect)
+			if settings.autoReconnect {
+				Toggle("Show Reconnect Errors", isOn: $settings.errorPrompts)
+			}
+		} footer: {
+			Text("Tries again when the connection drops.")
+		}
+		Section {
+			Toggle("Show Details While Connecting", isOn: $settings.showConnectionLog)
+			Button("Share Connection Log", action: shareConnectionLog)
+		} footer: {
+			Text("The log helps to find out why a connection failed.")
 		}
 	}
 
-	func shareConnectionLog() {
+	private func shareConnectionLog() {
 		let stamp = DateFormatter()
 		stamp.locale = Locale(identifier: "en_US_POSIX")
 		stamp.dateFormat = "yyyy-MM-dd HH:mm:ss xxx"
@@ -279,7 +331,7 @@ struct SettingsView: View {
 		name.dateFormat = "yyyy-MM-dd-HHmmss"
 		let device = UIDevice.current
 		let reports = DiagnosticReports.shared.files
-		let header = localizedFormat("OpenParsec %@, %@ on %@ %@, %@", getVersionInfo(), device.model, device.systemName, device.systemVersion, stamp.string(from: Date())) + (reports.isEmpty ? "" : localizedFormat(", %d crash or hang reports attached", reports.count))
+		let header = localizedFormat("OpenParsec %@, %@ on %@ %@, %@", SettingsView.versionInfo, device.model, device.systemName, device.systemVersion, stamp.string(from: Date())) + (reports.isEmpty ? "" : localizedFormat(", %d crash or hang reports attached", reports.count))
 		let url = FileManager.default.temporaryDirectory.appendingPathComponent("OpenParsec-\(name.string(from: Date())).log")
 		guard (try? ConnectionLog.shared.export(header: header).write(to: url, atomically: true, encoding: .utf8)) != nil,
 			  var top = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap({ $0.windows }).first(where: { $0.isKeyWindow })?.rootViewController else { return }
@@ -290,19 +342,9 @@ struct SettingsView: View {
 		sheet.popoverPresentationController?.permittedArrowDirections = []
 		top.present(sheet, animated: true)
 	}
-
-	func getVersionInfo() -> String {
-		let info = Bundle.main.infoDictionary
-		let version = info?["CFBundleShortVersionString"] as? String ?? "Unknown version"
-		let commit = info?["GitCommitInfo"] as? String ?? "Unknown commit"
-		return localizedFormat("Version %@-%@", version, commit)
-	}
 }
 
-struct SettingsView_Previews: PreviewProvider {
-	@State static var value: Bool = true
-
-	static var previews: some View {
-		SettingsView(visible: $value)
-	}
+#Preview {
+	SettingsView(close: {})
+		.preferredColorScheme(.dark)
 }
