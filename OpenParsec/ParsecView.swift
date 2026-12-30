@@ -335,6 +335,7 @@ struct ParsecView: View {
 	@State var preferH265: Bool = true
 	@State var isReconnecting: Bool = false
 	@State var connectionLost: Bool = false
+	@State private var editingHUD = false
 	@State var showSettings: Bool = false
 	@State var decoderAtOpen: DecoderPref = .h264
 	@State var fpsAtOpen: Int = 0
@@ -555,6 +556,9 @@ struct ParsecView: View {
 			parsecViewController.keysPaused = open
 			if !open { applyStreamSettings() }
 		}
+		.onChange(of: isReconnecting || connectionLost || waitingForNetwork) { interrupted in
+			parsecViewController.streamInterrupted = interrupted
+		}
 		.onChange(of: isReconnecting) { reconnecting in
 			if !reconnecting {
 				CParsec.setMuted(muted)
@@ -575,6 +579,14 @@ struct ParsecView: View {
 		}
 		.edgesIgnoringSafeArea(.all)
 		.overlay(SettingsView(visible: $showSettings))
+		.overlay {
+			if editingHUD {
+				HUDEditor {
+					editingHUD = false
+					parsecViewController.keysPaused = false
+				}
+			}
+		}
 
 	}
 
@@ -670,6 +682,14 @@ struct ParsecView: View {
 					}
 					Button(action: toggleTouchMode) {
 						sessionRow("Touch Mode", "hand.tap", localizedString(settingsStore.cursorMode == .direct ? "Direct" : "Touchpad"))
+					}
+					Button {
+						showMenu = false
+						if showKeyboard { toggleKeyboard() }
+						parsecViewController.pauseForEditor()
+						editingHUD = true
+					} label: {
+						Label("Edit touch HUD", systemImage: "square.and.pencil").padding(8).frame(maxWidth: .infinity)
 					}
 					Button(action: openSettings) {
 						sessionRow("Settings", "gearshape")

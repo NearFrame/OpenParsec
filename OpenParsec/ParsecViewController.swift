@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import UIKit
 import ParsecSDK
 import QuartzCore
@@ -68,7 +69,18 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 
 	// Input-driven cursor + viewport state (manual touch handling via TouchOverlayView).
 	var touchOverlay: TouchOverlayView!
+	private var directButtonDown = false
 	var cursorContentPos: CGPoint = .zero
+
+	private let hud = TouchHUDView(frame: .zero)
+	private var cameraTouch = false
+	private var motionResidual = CGPoint.zero
+
+	func pauseForEditor() {
+		flushAllTouches()
+		keysPaused = true
+	}
+	private var hudObservers = Set<AnyCancellable>()
 	var isDragging = false
 	var twoFingerResidual = false       // leftover finger after a 2-finger gesture; inert until full lift
 	var activeTouches: [UITouch] = []   // ordered; first two drive pinch / scroll
@@ -94,6 +106,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 	var onKeyboardVisibilityChanged: ((Bool) -> Void)?
 	var keysPaused = false {
 		didSet {
+			updateHUDVisibility()
 			if keysPaused && (hardwareKeyboard != nil || !keyboardObservers.isEmpty) { resetKeyState() }
 		}
 	}
@@ -287,12 +300,25 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		// touch controllers) that captures every raw touch and routes it deterministically
 		// (1 finger = cursor, 2 fingers = pinch / scroll). Added before the cursor image and the
 		// keyboard toolbar so those stay on top of it.
+		// Fondo semi-transparente para indicar el área de cursor (dónde se puede arrastrar el ratón).
 		touchOverlay = TouchOverlayView(frame: view.bounds)
-		touchOverlay.backgroundColor = .clear
+		touchOverlay.backgroundColor = UIColor.clear
 		touchOverlay.isMultipleTouchEnabled = true
 		touchOverlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 		touchOverlay.inputDelegate = self
 		view.addSubview(touchOverlay)
+
+
+		hud.isHidden = true
+		view.addSubview(hud)
+		ParsecBackgroundManager.shared.$hasActiveConnection
+			.receive(on: DispatchQueue.main)
+			.sink { [weak self] _ in self?.updateHUDVisibility() }
+			.store(in: &hudObservers)
+		NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+			.receive(on: DispatchQueue.main)
+			.sink { [weak self] _ in self?.updateHUDVisibility() }
+			.store(in: &hudObservers)
 
 		// Cursor is a screen-space overlay ON TOP of everything (not inside the scroll view), so the
 		// zoom transform never scales it - keeping it crisp and a constant on-screen size.
@@ -318,7 +344,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		// Let the overlay see the real touch end so no phantom finger lingers.
 		singleFingerTapGestureRecognizer.cancelsTouchesInView = false
 		singleFingerTapGestureRecognizer.delaysTouchesEnded = false
-		view.addGestureRecognizer(singleFingerTapGestureRecognizer)
+		touchOverlay.addGestureRecognizer(singleFingerTapGestureRecognizer)
 
 		// Add tap gesture recognizer for two-finger touch
 		let twoFingerTapGestureRecognizer = UITapGestureRecognizer(target: self, action: #selector(handleTwoFingerTap(_:)))
@@ -326,7 +352,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		twoFingerTapGestureRecognizer.allowedTouchTypes = [0]
 		twoFingerTapGestureRecognizer.cancelsTouchesInView = false
 		twoFingerTapGestureRecognizer.delaysTouchesEnded = false
-		view.addGestureRecognizer(twoFingerTapGestureRecognizer)
+		touchOverlay.addGestureRecognizer(twoFingerTapGestureRecognizer)
 		//		view.frame = CGRect(x: 0, y: 0, width: UIScreen.main.bounds.width, height: UIScreen.main.bounds.height)
 		//		view.backgroundColor = UIColor(red: 0x66, green: 0xcc, blue: 0xff, alpha: 1.0)
 
@@ -335,7 +361,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		threeFingerTapGestureRecognizer.allowedTouchTypes = [0]
 		threeFingerTapGestureRecognizer.cancelsTouchesInView = false
 		threeFingerTapGestureRecognizer.delaysTouchesEnded = false
-		view.addGestureRecognizer(threeFingerTapGestureRecognizer)
+		touchOverlay.addGestureRecognizer(threeFingerTapGestureRecognizer)
 
 		let longPressGestureRecognizer = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
 		longPressGestureRecognizer.numberOfTouchesRequired = 1
@@ -343,7 +369,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		longPressGestureRecognizer.allowableMovement = 40
 		// Don't cancel the overlay's touch, so the click-hold button can be released on lift.
 		longPressGestureRecognizer.cancelsTouchesInView = false
-		view.addGestureRecognizer(longPressGestureRecognizer)
+		touchOverlay.addGestureRecognizer(longPressGestureRecognizer)
 
 		menuEdgeSwipe = addMenuEdgeSwipe(.left)
 		menuEdgeSwipeRight = addMenuEdgeSwipe(.right)
@@ -378,8 +404,39 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 
 	}
 
+	// MARK: - Joystick táctil (HUD)
+
+	var streamInterrupted = false {
+		didSet { updateHUDVisibility() }
+	}
+
+	private func updateHUDVisibility() {
+		let show = SettingsHandler.touchHUDEnabled && !keysPaused && !streamInterrupted
+			&& ParsecBackgroundManager.shared.hasActiveConnection
+		if !show && !hud.isHidden { hud.reset() }
+		if show && hud.isHidden { hud.reloadDesign() }
+		hud.isHidden = !show
+		guard show else { return }
+		hud.joystick.deadzone = SettingsHandler.touchHUDDeadzone
+		hud.joystick.sensitivity = SettingsHandler.touchHUDSensitivity
+		updateHUDPosition()
+	}
+
+	private func updateHUDPosition() {
+		guard !hud.isHidden else { return }
+		hud.right = SettingsHandler.touchHUDJoystickSide == "right"
+		var safe = view.safeAreaLayoutGuide.layoutFrame
+		if let window = view.window {
+			safe = safe.intersection(view.convert(window.safeAreaLayoutGuide.layoutFrame, from: window))
+		}
+		guard !safe.isNull, hud.frame != safe else { return }
+		if hud.frame != .zero { hud.reset() }
+		hud.frame = safe
+	}
+
 	override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
 		super.viewWillTransition(to: size, with: coordinator)
+		flushAllTouches()
 		coordinator.animate(alongsideTransition: { [weak self] _ in
 			self?.view.setNeedsLayout()
 		}, completion: { [weak self] _ in
@@ -389,6 +446,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 
 	override func viewDidLayoutSubviews() {
 		super.viewDidLayoutSubviews()
+		updateHUDPosition()
 		guard scrollView != nil else { return }
 		let size = view.bounds.size
 		let scale = displayScale
@@ -433,6 +491,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		if SettingsHandler.clipboardSync {
 			ClipboardSync.shared.start()
 		}
+		updateHUDVisibility()
 	}
 
 	override func viewWillDisappear(_ animated: Bool) {
@@ -450,6 +509,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		NotificationCenter.default.removeObserver(self, name: UIApplication.willResignActiveNotification, object: nil)
 		NotificationCenter.default.removeObserver(self, name: UIPointerLockState.didChangeNotification, object: nil)
 		NotificationCenter.default.removeObserver(self, name: .GCMouseDidConnect, object: nil)
+
 	}
 	
 	
@@ -820,7 +880,7 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 		edgeSwipe.allowedTouchTypes = [0]
 		edgeSwipe.delaysTouchesBegan = true
 		edgeSwipe.isEnabled = false
-		view.addGestureRecognizer(edgeSwipe)
+		touchOverlay.addGestureRecognizer(edgeSwipe)
 		return edgeSwipe
 	}
 
@@ -920,19 +980,19 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 	}
 
 	private func beginClickHold() {
-		guard !clickHoldActive else { return }
+		guard !clickHoldActive, !cameraTouch, !hud.aiming else { return }
 		stopMomentum()
 		suppressSingleFingerTap = true
 		lastTapTime = nil
 		clickHoldActive = true
-		CParsec.sendMouseClickMessage(ParsecMouseButton.init(rawValue: 1), true)
+		InputStateManager.shared.mouse(MOUSE_L, down: true, source: "drag")
 	}
 
 	private func releaseClickHoldIfNeeded() {
 		tapDragCandidate = false
 		tapDragActive = false
 		if clickHoldActive {
-			CParsec.sendMouseClickMessage(ParsecMouseButton.init(rawValue: 1), false)
+			InputStateManager.shared.mouse(MOUSE_L, down: false, source: "drag")
 			clickHoldActive = false
 		}
 	}
@@ -955,6 +1015,7 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 		touchOrigins = [:]
 		lastTapTime = nil
 		suppressSingleFingerTap = true
+		hud.reset()
 	}
 
 	func parsecTouchesCancelled() { flushAllTouches() }
@@ -964,28 +1025,34 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 		twoFingerResidual = false
 		cursorDidMoveThisTouch = false
 		singleTouchStartScreen = activeTouches.first?.location(in: view) ?? .zero
-		suppressSingleFingerTap = false
+		cameraTouch = hud.camera(at: hud.convert(singleTouchStartScreen, from: view))
+		motionResidual = .zero
+		suppressSingleFingerTap = cameraTouch || hud.aiming
 		// Only a real preceding click arms the second touch. A second stationary tap
 		// still clicks normally; movement turns it into a held-button drag.
-		tapDragCandidate = SettingsHandler.tapToDrag && SettingsHandler.cursorMode == .touchpad && lastTapTime.map {
+		tapDragCandidate = !cameraTouch && !hud.aiming && SettingsHandler.tapToDrag && SettingsHandler.cursorMode == .touchpad && lastTapTime.map {
 			CACurrentMediaTime() - $0 <= tapDragInterval
 				&& hypot(singleTouchStartScreen.x - lastTapScreen.x,
 						 singleTouchStartScreen.y - lastTapScreen.y) <= tapDragRadius
 		} == true
 		lastTapTime = nil
+		if cameraTouch || hud.aiming { return }
 		if SettingsHandler.cursorMode == .direct {
 			if let t = activeTouches.first {
 				cursorContentPos = clampToContent(contentView.convert(t.location(in: view), from: view))
 				CParsec.sendMousePosition(Int32(cursorContentPos.x), Int32(cursorContentPos.y))
 				positionCursorOverlay()
 			}
-			CParsec.sendMouseClickMessage(ParsecMouseButton.init(rawValue: 1), true)
+			guard !hud.aiming else { return }
+			directButtonDown = true
+			InputStateManager.shared.mouse(MOUSE_L, down: true, source: "direct")
 		}
 	}
 
 	private func endCursorIfNeeded() {
-		if isDragging && SettingsHandler.cursorMode == .direct {
-			CParsec.sendMouseClickMessage(ParsecMouseButton.init(rawValue: 1), false)
+		if directButtonDown {
+			directButtonDown = false
+			InputStateManager.shared.mouse(MOUSE_L, down: false, source: "direct")
 		}
 	}
 
@@ -1030,10 +1097,14 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 			}
 		}
 
-		if CParsec.mouseInfo.mousePositionRelative {
-			// Host has captured the pointer (e.g. a game): send true relative motion instead.
-			let s = CGFloat(mouseSensitivity) / zoom
-			CParsec.sendMouseDelta(Int32((loc.x - prev.x) * s), Int32((loc.y - prev.y) * s))
+		if CParsec.mouseInfo.mousePositionRelative || cameraTouch || hud.aiming {
+			let scale = CGFloat(mouseSensitivity) * (hud.aiming ? hud.aimSpeed : 1) / zoom
+			motionResidual.x += (loc.x - prev.x) * scale
+			motionResidual.y += (loc.y - prev.y) * scale
+			let dx = Int32(motionResidual.x), dy = Int32(motionResidual.y)
+			motionResidual.x -= CGFloat(dx)
+			motionResidual.y -= CGFloat(dy)
+			if dx != 0 || dy != 0 { CParsec.sendMouseDelta(dx, dy) }
 			return
 		}
 
@@ -1099,6 +1170,11 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 			accumulatedScrollY += contribution
 			let intScrollY = Int32(accumulatedScrollY)
 			if intScrollY != 0 {
+				#if DEBUG
+				if InputStateManager.shared.isPressed(keyCode: 226) {
+					print("[HUD] two-finger wheel \(intScrollY)")
+				}
+				#endif
 				CParsec.sendWheelMsg(x: 0, y: intScrollY)
 				accumulatedScrollY -= Float(intScrollY)
 			}
@@ -1117,7 +1193,7 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 	}
 
 	private func startCursorMomentum() {
-		guard !clickHoldActive, SettingsHandler.cursorMomentum, SettingsHandler.cursorMode == .touchpad, !CParsec.mouseInfo.mousePositionRelative else { return }
+		guard !cameraTouch, !hud.aiming, !clickHoldActive, SettingsHandler.cursorMomentum, SettingsHandler.cursorMode == .touchpad, !CParsec.mouseInfo.mousePositionRelative else { return }
 		guard CACurrentMediaTime() - lastCursorMoveTime < 0.06 else { return }   // finger was still moving at release
 		guard hypot(cursorVelocity.x, cursorVelocity.y) > flingMinSpeed else { return }
 		// Less glide when zoomed out: at 1x the cursor crosses the screen instead of panning the view.
@@ -1295,9 +1371,9 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 
 	@objc func handleSingleFingerTap(_ gestureRecognizer: UITapGestureRecognizer) {
 		// Only click if the finger stayed put; a moved finger was a cursor nudge, not a tap.
-		if cursorDidMoveThisTouch || suppressSingleFingerTap || clickHoldActive { return }
+		if hud.aiming || cursorDidMoveThisTouch || suppressSingleFingerTap || clickHoldActive { return }
 		if SettingsHandler.cursorMode == .direct { return }
-		let location = gestureRecognizer.location(in: gestureRecognizer.view)
+		let location = gestureRecognizer.location(in: view)
 		let adjustedLocation = contentView.convert(location, from: view)
 		touchController.onTap(typeOfTap: 1, location: adjustedLocation)
 		lastTapTime = CACurrentMediaTime()
@@ -1306,7 +1382,7 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 
 	@objc func handleTwoFingerTap(_ gestureRecognizer: UITapGestureRecognizer) {
 		// A two-finger TAP is a right click; if the fingers moved (pinch/scroll) it wasn't a tap.
-		if twoFingerDidMove { return }
+		if twoFingerDidMove || hud.aiming || hud.camera(at: gestureRecognizer.location(in: hud)) { return }
 		// dont leak a right-click to the host while backgrounding (app switch) or after a disconnect
 		guard UIApplication.shared.applicationState == .active,
 			  ParsecBackgroundManager.shared.hasActiveConnection else { return }
@@ -1314,11 +1390,11 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 		let location: CGPoint
 		switch SettingsHandler.rightClickPosition {
 		case .firstFinger:
-			location = gestureRecognizer.location(ofTouch: 0, in: gestureRecognizer.view)
+			location = gestureRecognizer.location(ofTouch: 0, in: view)
 			case .secondFinger:
-			location = gestureRecognizer.location(ofTouch: 1, in: gestureRecognizer.view)
+			location = gestureRecognizer.location(ofTouch: 1, in: view)
 		default:
-			location = gestureRecognizer.location(in: gestureRecognizer.view)
+			location = gestureRecognizer.location(in: view)
 		}
 
 		let adjustedLocation = contentView.convert(location, from: view)
@@ -1764,7 +1840,7 @@ extension ParsecViewController: UIKeyInput, UITextInputTraits {
 
 protocol ParsecTouchInputDelegate: AnyObject {
 	// Called on every touch change with the authoritative set of currently-active touches.
-	func parsecTouchesUpdated(_ activeTouches: Set<UITouch>, moved: Bool)
+	func parsecTouchesUpdated(_ touches: Set<UITouch>, moved: Bool)
 	func parsecTouchesCancelled()
 }
 
@@ -1778,7 +1854,7 @@ class TouchOverlayView: UIView {
 	// trackpad input arrives as indirect-pointer touches but is handled entirely by GCMouse, so it's
 	// dropped here — otherwise it warps the direct-mode cursor and fights touchpad-mode drags.
 	private func forward(_ event: UIEvent?, moved: Bool) {
-		let active = (event?.allTouches ?? []).filter { touch in
+		let active = (event?.touches(for: self) ?? []).filter { touch in
 			guard touch.phase != .ended && touch.phase != .cancelled else { return false }
 			if #available(iOS 13.4, *), touch.type == .indirectPointer { return false }
 			return true

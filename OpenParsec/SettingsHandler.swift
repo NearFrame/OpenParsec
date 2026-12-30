@@ -41,7 +41,11 @@ final class SettingsStore: ObservableObject {
 			"showConnectionLog": true,
 			"autoConnectOnLaunch": false,
 			"savedZoomEnabled": false,
-			"savedConstantFps": false
+			"savedConstantFps": false,
+			"touchHUDEnabled": false,
+			"touchHUDJoystickSide": "left",
+			"touchHUDDeadzone": 0.2,
+			"touchHUDSensitivity": 1.0
 		])
 		// values saved back when saving was off would now always apply
 		if defaults.object(forKey: "saveSessionSettings") as? Bool == false {
@@ -230,6 +234,26 @@ final class SettingsStore: ObservableObject {
 		get { defaults.bool(forKey: "savedConstantFps") }
 		set { store(newValue, "savedConstantFps") }
 	}
+
+	var touchHUDEnabled: Bool {
+		get { defaults.bool(forKey: "touchHUDEnabled") }
+		set { store(newValue, "touchHUDEnabled") }
+	}
+
+	var touchHUDJoystickSide: String {
+		get { defaults.string(forKey: "touchHUDJoystickSide") ?? "left" }
+		set { store(newValue, "touchHUDJoystickSide") }
+	}
+
+	var touchHUDDeadzone: Double {
+		get { defaults.double(forKey: "touchHUDDeadzone") }
+		set { store(newValue, "touchHUDDeadzone") }
+	}
+
+	var touchHUDSensitivity: Double {
+		get { defaults.double(forKey: "touchHUDSensitivity") }
+		set { store(newValue, "touchHUDSensitivity") }
+	}
 }
 
 struct SettingsHandler {
@@ -269,4 +293,12 @@ struct SettingsHandler {
 	static var autoConnectOnLaunch: Bool { get { SettingsStore.shared.autoConnectOnLaunch } set { SettingsStore.shared.autoConnectOnLaunch = newValue } }
 	static var zoomEnabled: Bool { get { SettingsStore.shared.zoomEnabled } set { SettingsStore.shared.zoomEnabled = newValue } }
 	static var constantFps: Bool { get { SettingsStore.shared.constantFps } set { SettingsStore.shared.constantFps = newValue } }
+
+	static var touchHUDEnabled: Bool { get { SettingsStore.shared.touchHUDEnabled } set { SettingsStore.shared.touchHUDEnabled = newValue } }
+
+	static var touchHUDJoystickSide: String { get { SettingsStore.shared.touchHUDJoystickSide } set { SettingsStore.shared.touchHUDJoystickSide = newValue } }
+
+	static var touchHUDDeadzone: Double { get { SettingsStore.shared.touchHUDDeadzone } set { SettingsStore.shared.touchHUDDeadzone = newValue } }
+
+	static var touchHUDSensitivity: Double { get { SettingsStore.shared.touchHUDSensitivity } set { SettingsStore.shared.touchHUDSensitivity = newValue } }
 }

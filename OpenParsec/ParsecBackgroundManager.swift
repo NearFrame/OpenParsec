@@ -1,4 +1,5 @@
 import UIKit
+import SwiftUI
 import AVFoundation
 import GLKit
 import ParsecSDK
@@ -9,10 +10,10 @@ protocol RenderLoop: AnyObject {
 
 extension GLKViewController: RenderLoop {}
 
-class ParsecBackgroundManager {
+class ParsecBackgroundManager: ObservableObject {
 	static let shared = ParsecBackgroundManager()
 
-	private(set) var hasActiveConnection = false
+	@Published private(set) var hasActiveConnection = false
 	private(set) var endedByUser = false
 	private(set) var lastPeerId: String? {
 		didSet { UserDefaults.standard.set(lastPeerId, forKey: "lastConnectedPeerId") }

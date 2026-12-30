@@ -29,4 +29,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 	func applicationWillTerminate(_ application: UIApplication) {
 		CParsec.destroy()
 	}
+
+	func applicationDidEnterBackground(_ application: UIApplication) {
+		// Liberar todas las teclas del HUD táctil al pasar a segundo plano
+		// para evitar teclas atascadas en el host.
+		InputStateManager.shared.releaseAll()
+	}
+
+	func applicationWillEnterForeground(_ application: UIApplication) {
+		// Limpieza adicional al volver al primer plano
+		InputStateManager.shared.releaseAll()
+	}
 }
