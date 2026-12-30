@@ -4,8 +4,9 @@ import CoreGraphics
 import GLKit
 
 enum ParsecResolution: String, CaseIterable, Hashable {
+	case best = "Best Match"
 	case host = "Host Resolution"
-	case client = "Client Resolution" // updated dynamically during connection
+	case client = "Client Resolution"
 	case r3840x2160_16_9 = "3840x2160 (16:9)"
 	case r3840x1600_21_9 = "3840x1600 (21:9)"
 	case r3440x1440_21_9 = "3440x1440 (21:9)"
@@ -22,11 +23,15 @@ enum ParsecResolution: String, CaseIterable, Hashable {
 	case r1280x720_16_9 = "1280x720 (16:9)"
 	case r1024x768_4_3 = "1024x768 (4:3)"
 
-	private static var clientSize: (width: Int, height: Int) = (3840, 2160)
+	// A computer's desktop is wide however the device is held, so the long side is always the width.
+	private static var clientSize: (width: Int, height: Int) {
+		let screen = UIScreen.app.nativeBounds.size
+		return (Int(max(screen.width, screen.height)), Int(min(screen.width, screen.height)))
+	}
 
 	var width: Int {
 		switch self {
-		case .host:
+		case .best, .host:
 			return 0
 		case .client:
 			return ParsecResolution.clientSize.width
@@ -65,7 +70,7 @@ enum ParsecResolution: String, CaseIterable, Hashable {
 
 	var height: Int {
 		switch self {
-		case .host:
+		case .best, .host:
 			return 0
 		case .client:
 			return ParsecResolution.clientSize.height
@@ -102,6 +107,8 @@ enum ParsecResolution: String, CaseIterable, Hashable {
 		}
 	}
 
+	var size: PictureSize { PictureSize(width: width, height: height) }
+
 	var desc: String {
 		return NSLocalizedString(rawValue, comment: "")
 	}
@@ -111,10 +118,6 @@ enum ParsecResolution: String, CaseIterable, Hashable {
 	}
 
 	static var bitrates = [3, 5, 7, 10, 15, 20, 25, 30, 35, 40, 45, 50]
-
-	static func updateClientResolution(width: Int, height: Int) {
-		clientSize = (width, height)
-	}
 }
 
 struct MouseInfo {
@@ -191,6 +194,7 @@ class CParsec {
 	static var drawRate: Double = 0
 	static var renderStats = ""
 	static var runningRenderer: RendererType = .opengl
+	static var pictureArrived = false // Metal only
 	static var rendererName: String { runningRenderer == .metal ? "Metal" : "OpenGL" }
 	static var setupError: (line: String, at: Date)?
 

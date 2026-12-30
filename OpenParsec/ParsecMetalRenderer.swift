@@ -172,6 +172,7 @@ class ParsecMetalRenderer: NSObject, MTKViewDelegate {
 	}
 
 	fileprivate func upload(_ f: ParsecFrame, _ image: UnsafeRawPointer) {
+		CParsec.pictureArrived = true
 		DispatchQueue.main.async {
 			if let next = ParsecBackgroundManager.shared.onNextFrame {
 				ParsecBackgroundManager.shared.onNextFrame = nil

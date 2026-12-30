@@ -86,6 +86,7 @@
 "Resolution" = "해상도";
 "Client Resolution" = "기기 해상도";
 "Host Resolution" = "호스트 해상도";
+"Best Match" = "자동 맞춤";
 "3840x2160 (16:9)" = "3840×2160 (16:9)";
 "3840x1600 (21:9)" = "3840×1600 (21:9)";
 "3440x1440 (21:9)" = "3440×1440 (21:9)";
@@ -305,3 +306,7 @@
 "OpenParsec %@, %@ on %@ %@, %@" = "OpenParsec %@, %@ · %@ %@ · %@";
 ", %d crash or hang reports attached" = ", 충돌 또는 멈춤 보고서 %d개 첨부";
 "OpenParsec connects directly to your computers on Wi-Fi to stream their desktop, audio, and controls." = "OpenParsec은 Wi-Fi를 통해 사용자의 컴퓨터에 직접 연결해 화면, 오디오 및 입력을 스트리밍합니다.";
+"%@ didn't work with this computer\nThe resolution is now %@" = "이 컴퓨터에서는 %@이(가) 작동하지 않습니다\n현재 해상도: %@";
+"Parsec can't change this computer's resolution\nThat's normal for a Mac" = "Parsec에서 이 컴퓨터의 해상도를 바꿀 수 없습니다\nMac에서는 정상입니다";
+"This device can't show the computer's picture" = "이 기기에서 컴퓨터 화면을 표시할 수 없습니다";
+"If the computer's own screen is blank too, restart it. If not, try the other codec in Settings." = "컴퓨터 화면도 꺼져 있으면 컴퓨터를 다시 시작하세요. 그렇지 않으면 설정에서 다른 코덱을 사용해 보세요.";

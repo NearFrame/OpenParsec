@@ -692,16 +692,6 @@ struct MainView: View {
 			return
 		}
 
-		if let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap({ $0.windows }).first(where: { $0.isKeyWindow }) {
-			let scale = window.screen.nativeScale
-			ParsecResolution.updateClientResolution(width: Int(window.bounds.width * scale), height: Int(window.bounds.height * scale))
-		} else {
-			// no key window yet on a launch reconnect, without this it asks the host for 3840x2160
-			let screen = UIScreen.main
-			let scale = screen.nativeScale
-			ParsecResolution.updateClientResolution(width: Int(screen.bounds.width * scale), height: Int(screen.bounds.height * scale))
-		}
-
 		pollTimer?.invalidate()
 		pollTimer = nil
 		CParsec.initialize()
@@ -772,7 +762,8 @@ struct MainView: View {
 		}
 		appNote("[connect] result %d", status.rawValue)
 
-		if status == PARSEC_OK {
+		// A picture that can't be decoded needs another size, which the stream view asks for.
+		if status == PARSEC_OK || status.isDecodeFailure {
 			ParsecBackgroundManager.shared.connectionDidGoLive(peerId: who.id, hostname: hosts.first(where: { $0.id == who.id })?.hostname ?? who.hostname)
 			if let c = controller {
 				c.setView(.parsec)
@@ -822,6 +813,7 @@ struct MainView: View {
 		removeFromKeychain(key: GLBDataModel.shared.SessionKeyChainKey)
 		NetworkHandler.clinfo = nil
 		ParsecBackgroundManager.shared.disableAutoReconnect()
+		BestMatch.forgetAll()
 		if let c = controller {
 			c.setView(.login)
 		}

@@ -211,13 +211,19 @@ struct ParsecStatusBar: View {
 			}
 
 			let retrySetupOnce = setupFailure != nil && ParsecBackgroundManager.shared.reconnectAttempts == 0
-			if SettingsHandler.autoReconnect || retrySetupOnce, !status.isPermanentFailure || (status == CONNECT_WRN_APPROVAL && setupFailure != nil), let peerId = ParsecBackgroundManager.shared.lastPeerId {
+			let sizeFailed = BestMatch.brokeStream(status)
+			if SettingsHandler.autoReconnect || retrySetupOnce || sizeFailed, !status.isPermanentFailure || (status == CONNECT_WRN_APPROVAL && setupFailure != nil), let peerId = ParsecBackgroundManager.shared.lastPeerId {
 				let mgr = ParsecBackgroundManager.shared
-				if mgr.reconnectAttempts < 3 {
+				if !sizeFailed, mgr.reconnectAttempts < 3 {
 					let gap: TimeInterval = mgr.reconnectAttempts == 0 ? 0 : mgr.reconnectAttempts == 1 ? 2 : 5
 					if Date().timeIntervalSince(mgr.reconnectStartTime) < gap {
 						return
 					}
+				}
+				if sizeFailed {
+					appNote("[picture] can't be decoded, %dx%d %@", pcs.decoder.0.width, pcs.decoder.0.height, pcs.decoder.0.h265 ? "H.265" : "H.264")
+				}
+				if sizeFailed ? BestMatch.recover() : mgr.reconnectAttempts < 3 {
 					mgr.reconnectAttempts += 1
 					if let setupFailure {
 						appNote("[reconnect] attempt %d after status %d, SDK setup failed: %@", mgr.reconnectAttempts, status.rawValue, setupFailure)
@@ -235,7 +241,7 @@ struct ParsecStatusBar: View {
 
 			isReconnecting = false
 			wasDisconnected = true
-			let silent = SettingsHandler.autoReconnect && !SettingsHandler.errorPrompts && !status.isPermanentFailure
+			let silent = SettingsHandler.autoReconnect && !SettingsHandler.errorPrompts && !status.isPermanentFailure && !status.isDecodeFailure
 			appNote("[stream] ended, status %d, %@", status.rawValue, localizedString(silent ? "silent" : "alert"))
 			if silent {
 				// silent: auto-reconnect spent its retries, dont nag with an alert
@@ -249,6 +255,10 @@ struct ParsecStatusBar: View {
 		}
 
 		holdFrame(connectionLost)
+
+		if CParsec.pictureArrived || CParsec.runningRenderer != .metal {
+			BestMatch.saw(PictureSize(width: Int(pcs.decoder.0.width), height: Int(pcs.decoder.0.height)))
+		}
 
 		if isReconnecting {
 			if liveSince == nil {
@@ -343,7 +353,6 @@ struct ParsecView: View {
 	@State var waitingForNetwork: Bool = false
 	@State var waitingForStream: Bool = false
 
-	@State var resolutions: [ParsecResolution]
 	@State var bitrates: [Int]
 
     // Persist the VC across view updates using StateObject.
@@ -366,7 +375,6 @@ struct ParsecView: View {
 
 		_muted = State(initialValue: SettingsHandler.startMuted)
 		_zoomEnabled = State(initialValue: SettingsHandler.zoomEnabled)
-		_resolutions = State(initialValue: ParsecResolution.resolutions)
 		_bitrates = State(initialValue: ParsecResolution.bitrates)
 
     }
@@ -573,7 +581,7 @@ struct ParsecView: View {
 			disconnect(isBackgroundDisconnect: true)
 		}
 		.edgesIgnoringSafeArea(.all)
-		.overlay(SettingsView(visible: $showSettings))
+		.overlay(SettingsView(visible: $showSettings, overStream: true))
 
 	}
 
@@ -594,11 +602,11 @@ struct ParsecView: View {
 							.multilineTextAlignment(.center)
 					}
 					Menu {
-						ForEach(resolutions, id: \.self) { resolution in
+						ForEach(BestMatch.offered(), id: \.self) { resolution in
 							Button(action: {
 								changeResolution(res: resolution)
 							}) {
-								if resolution.width == dataModel.resolutionX && resolution.height == dataModel.resolutionY {
+								if resolution == BestMatch.shown() {
 									Label(resolution.desc, systemImage: "checkmark")
 								} else {
 									Text(resolution.desc)
@@ -778,10 +786,6 @@ struct ParsecView: View {
 
 		DataManager.model.constantFps = SettingsHandler.constantFps
 
-		let screenSize: CGSize = self.parsecViewController.view.frame.size
-		let scaleFactor = UIScreen.main.nativeScale
-		ParsecResolution.updateClientResolution(width: Int(screenSize.width * scaleFactor), height: Int(screenSize.height * scaleFactor))
-
 		ParsecView.getHostUserData()
 
 		hideOverlay = SettingsHandler.noOverlay
@@ -811,6 +815,20 @@ struct ParsecView: View {
 			panHintShown.wrappedValue = true
 			withAnimation { hint.wrappedValue = localizedString("Part of the screen is under the keyboard\nDrag ↕︎ to move it into view") }
 			DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+				withAnimation { hint.wrappedValue = nil }
+			}
+		}
+
+		BestMatch.onKeptOwnSize = {
+			withAnimation { hint.wrappedValue = localizedString("Parsec can't change this computer's resolution\nThat's normal for a Mac") }
+			DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+				withAnimation { hint.wrappedValue = nil }
+			}
+		}
+
+		BestMatch.onFellBack = { failed in
+			withAnimation { hint.wrappedValue = localizedFormat("%@ didn't work with this computer\nThe resolution is now %@", failed.desc, BestMatch.shown().desc) }
+			DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
 				withAnimation { hint.wrappedValue = nil }
 			}
 		}
@@ -851,8 +869,8 @@ struct ParsecView: View {
 
 		var hostConfigChanged = false
 		if SettingsHandler.resolution != resolutionAtOpen {
-			DataManager.model.resolutionX = SettingsHandler.resolution.width
-			DataManager.model.resolutionY = SettingsHandler.resolution.height
+			BestMatch.picked(replacing: resolutionAtOpen)
+			CParsec.applyConfig()
 			hostConfigChanged = true
 		}
 		if SettingsHandler.constantFps != DataManager.model.constantFps {
@@ -978,10 +996,11 @@ struct ParsecView: View {
 	}
 
 	func changeResolution(res: ParsecResolution) {
-        SettingsHandler.resolution = res
+		let old = SettingsHandler.resolution
+		SettingsHandler.resolution = res
+		BestMatch.picked(replacing: old)
 		DispatchQueue.main.async {
-			DataManager.model.resolutionX = res.width
-			DataManager.model.resolutionY = res.height
+			CParsec.applyConfig()
 			CParsec.updateHostVideoConfig()
 		}
 	}
