@@ -3,6 +3,7 @@ import GameController
 import ParsecSDK
 
 class GamepadController {
+	var followsSystemPointer = false
 
     private let maximumControllerCount: Int = 1
     private(set) var controllers = Set<GCController>()
@@ -114,7 +115,10 @@ class GamepadController {
 					CParsec.sendMouseClickMessage(target, pressed)
 				}
 			}
-			mouse.mouseInput?.mouseMovedHandler={(_: GCMouseInput, v: Float, v2: Float) in
+			mouse.mouseInput?.mouseMovedHandler = { [weak self] _, v, v2 in
+				guard let self = self else { return }
+				// Games still need raw motion, including motion at the window edge.
+				if self.followsSystemPointer && !CParsec.mouseInfo.mousePositionRelative { return }
 				CParsec.sendMouseDelta(Int32(v/1.25 * Float(SettingsHandler.mouseSensitivity)), Int32(-v2/1.25 * Float(SettingsHandler.mouseSensitivity)))
 				}
 			var accumulatedScrollX: Float = 0

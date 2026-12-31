@@ -293,6 +293,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		touchOverlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 		touchOverlay.inputDelegate = self
 		view.addSubview(touchOverlay)
+		touchOverlay.addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(pointerHovered(_:))))
 
 		// Cursor is a screen-space overlay ON TOP of everything (not inside the scroll view), so the
 		// zoom transform never scales it - keeping it crisp and a constant on-screen size.
@@ -437,6 +438,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 
 	override func viewWillDisappear(_ animated: Bool) {
 		super.viewWillDisappear(animated)
+		gamePadController.followsSystemPointer = false
 		UIApplication.shared.isIdleTimerDisabled = false
 		stopHardwareKeyboard()
 		flushAllTouches()
@@ -1244,7 +1246,23 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 		positionCursorOverlay()
 	}
 
+	@objc private func pointerHovered(_ gesture: UIHoverGestureRecognizer) {
+		guard gesture.state == .began || gesture.state == .changed else { return }
+		pointerMoved(to: gesture.location(in: touchOverlay))
+	}
+
+	func pointerMoved(to location: CGPoint) {
+		guard gamePadController.followsSystemPointer, !CParsec.mouseInfo.mousePositionRelative else { return }
+		cursorContentPos = clampToContent(contentView.convert(location, from: touchOverlay))
+		CParsec.sendMousePosition(Int32(cursorContentPos.x.rounded()), Int32(cursorContentPos.y.rounded()))
+		positionCursorOverlay()
+	}
+
 	@objc private func pointerLockMayChange() {
+		if let scene = view.window?.windowScene {
+			gamePadController.followsSystemPointer = UIDevice.current.userInterfaceIdiom == .pad
+				&& scene.pointerLockState?.isLocked != true
+		}
 		DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.checkPointerLock() }
 	}
 
@@ -1766,6 +1784,7 @@ protocol ParsecTouchInputDelegate: AnyObject {
 	// Called on every touch change with the authoritative set of currently-active touches.
 	func parsecTouchesUpdated(_ activeTouches: Set<UITouch>, moved: Bool)
 	func parsecTouchesCancelled()
+	func pointerMoved(to location: CGPoint)
 }
 
 // A transparent overlay that owns every raw touch and forwards it to the controller. Sitting on
@@ -1786,7 +1805,13 @@ class TouchOverlayView: UIView {
 		inputDelegate?.parsecTouchesUpdated(active, moved: moved)
 	}
 	override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { forward(event, moved: false) }
-	override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { forward(event, moved: true) }
+	override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+		// Hover stops during a drag. Keep indirect touches out of finger gestures.
+		if let pointer = touches.first(where: { $0.type == .indirectPointer }) {
+			inputDelegate?.pointerMoved(to: pointer.location(in: self))
+		}
+		forward(event, moved: true)
+	}
 	override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { forward(event, moved: false) }
 	override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { inputDelegate?.parsecTouchesCancelled() }
 }
