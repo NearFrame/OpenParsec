@@ -1552,7 +1552,7 @@ extension ParsecViewController: UIKeyInput, UITextInputTraits {
 		// Ignore text synthesized from an already-forwarded physical key. Software
 		// keyboard input still works when the hardware keyboard is idle.
 		if hardwareKeyboard != nil && ProcessInfo.processInfo.systemUptime - lastHardwareKeyTime < 0.15 { return }
-		CParsec.sendVirtualKeyboardInput(text: text)
+		CParsec.sendVirtualKeyboardInput(text: text, literal: true)
 	}
 
 	func deleteBackward() {
