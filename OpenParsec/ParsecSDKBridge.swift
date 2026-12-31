@@ -742,6 +742,12 @@ class ParsecSDKBridge: ParsecService {
 	private var inputGeneration = 0
 
 	func sendVirtualKeyboardInput(text: String, literal: Bool) {
+		var accepted = false
+		defer {
+			if literal && !accepted {
+				NotificationCenter.default.post(name: NSNotification.Name("ParsecUnsupportedText"), object: nil)
+			}
+		}
 		// Dictation and predictions arrive as strings. Accessory keys such as TAB
 		// are commands only when sent by the key bar.
 		let batch = literal && text.count > 1
@@ -755,6 +761,7 @@ class ParsecSDKBridge: ParsecService {
 		}
 		let idle = pendingKeys.isEmpty
 		pendingKeys.append(contentsOf: keys)
+		accepted = true
 		if idle { sendNextVirtualKey() }
 	}
 
