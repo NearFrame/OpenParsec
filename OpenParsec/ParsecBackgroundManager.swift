@@ -9,7 +9,13 @@ protocol RenderLoop: AnyObject {
 
 extension GLKViewController: RenderLoop {}
 
-class ParsecBackgroundManager {
+enum StreamOverlay {
+	case hidden, lost, noNetwork, reconnecting, waitingForPicture
+
+	var isReconnecting: Bool { self == .reconnecting || self == .waitingForPicture }
+}
+
+class ParsecBackgroundManager: ObservableObject {
 	static let shared = ParsecBackgroundManager()
 
 	private(set) var hasActiveConnection = false
@@ -43,6 +49,10 @@ class ParsecBackgroundManager {
 	var onNextFrame: (() -> Void)?
 	var onRendererFallback: (() -> Void)?
 	weak var glkViewController: RenderLoop?
+
+	@Published var overlay = StreamOverlay.hidden
+	@Published var showEnded = false
+	@Published var endedText = ""
 
 	var onShouldReconnect: ((String) -> Void)?
 	var onShortcutReconnect: (() -> Void)?
