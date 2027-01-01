@@ -97,6 +97,8 @@ struct ParsecStatusBar: View {
 
 		var pcs = ParsecClientStatus()
 		var status = CParsec.getStatusEx(&pcs)
+		// the sdk can still say OK after we called it lost, keep it lost until the next try
+		if status == PARSEC_OK && ParsecBackgroundManager.shared.reconnectCount.waiting { status = NETWORK_ERR_INTERRUPTED }
 
 		var pipActive = false
 		if #available(iOS 15.0, *) {
@@ -129,14 +131,19 @@ struct ParsecStatusBar: View {
 				status = NETWORK_ERR_INTERRUPTED
 			}
 		}
-		seenInterfaceChanges = NetworkWatcher.shared.interfaceChanges
+		if NetworkWatcher.shared.interfaceChanges != seenInterfaceChanges {
+			ParsecBackgroundManager.shared.reconnectCount.reset()
+			seenInterfaceChanges = NetworkWatcher.shared.interfaceChanges
+		}
 
+		var lostSince: Date?
 		if status == PARSEC_OK && pcs.networkFailure && !overlay.isReconnecting && !pipActive {
 			if networkFailureSince == nil { networkFailureSince = Date() }
 			let lost = Date().timeIntervalSince(networkFailureSince!)
 			let justResumed = Date().timeIntervalSince(ParsecBackgroundManager.shared.resumedAt ?? .distantPast) < 10
 			overlay = .lost
 			if lost >= 3 || justResumed {
+				lostSince = networkFailureSince
 				networkFailureSince = nil
 				overlay = .hidden
 				ParsecBackgroundManager.shared.resumedAt = nil
@@ -171,7 +178,7 @@ struct ParsecStatusBar: View {
 				return
 			}
 
-			let setupFailure = overlay.isReconnecting ? CParsec.setupError.flatMap { $0.at > ParsecBackgroundManager.shared.reconnectCount.startedAt ? $0.line : nil } : nil
+			let setupFailure = overlay.isReconnecting && !ParsecBackgroundManager.shared.reconnectCount.waiting ? CParsec.setupError.flatMap { $0.at > ParsecBackgroundManager.shared.reconnectCount.startedAt ? $0.line : nil } : nil
 
 			if overlay.isReconnecting && setupFailure == nil {
 				if status == PARSEC_CONNECTING && ParsecBackgroundManager.shared.reconnectCount.running(within: 15) { return }
@@ -180,7 +187,7 @@ struct ParsecStatusBar: View {
 
 			// PiP: connection died (screen lock killed GPU). Kill connection+audio once,
 			// subsequent polls exit via isMarkedForReconnect above.
-			if pipActive {
+			if pipActive && !ParsecBackgroundManager.shared.reconnectCount.waiting {
 				appNote("[stream] lost during picture in picture, status %d, reconnect owed", status.rawValue)
 				CParsec.disconnect()
 				try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -193,8 +200,9 @@ struct ParsecStatusBar: View {
 			let retrySetupOnce = (setupFailure != nil || signInLost) && ParsecBackgroundManager.shared.reconnectCount.attempts == 0
 			if SettingsHandler.autoReconnect || retrySetupOnce, !status.isPermanentFailure || (status == CONNECT_WRN_APPROVAL && setupFailure != nil), let peerId = ParsecBackgroundManager.shared.lastPeerId {
 				let mgr = ParsecBackgroundManager.shared
-				switch mgr.reconnectCount.next() {
+				switch mgr.reconnectCount.next(lostSince: lostSince) {
 				case .wait:
+					if !overlay.isReconnecting { overlay = .reconnecting }
 					return
 				case .retry:
 					if let setupFailure {
@@ -233,7 +241,7 @@ struct ParsecStatusBar: View {
 				liveSince = CACurrentMediaTime()
 				withAnimation(.easeInOut(duration: 0.2)) { overlay = .waitingForPicture }
 				ParsecBackgroundManager.shared.onNextFrame = { pictureBack() }
-				ParsecBackgroundManager.shared.reconnectCount.reset()
+				ParsecBackgroundManager.shared.reconnectCount.wentLive()
 				appNote("[reconnect] live again")
 				ParsecView.getHostUserData()
 				// SDK forgets stream dims on reconnect, re-send them so the frame fills not corners

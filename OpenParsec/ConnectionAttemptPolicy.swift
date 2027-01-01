@@ -33,13 +33,31 @@ struct ReconnectCount {
 
 	private(set) var attempts = 0
 	private(set) var startedAt = Date()
+	private(set) var waiting = false
+	// a short OK must not shorten the next wait, only 5 good seconds clear this
+	private var triesSinceStable = 0
+	private var liveAt: Date?
+	private var lostAt = Date.distantPast
 
 	mutating func reset() {
 		attempts = 0
+		triesSinceStable = 0
+		waiting = false
+		liveAt = nil
+	}
+
+	mutating func wentLive() {
+		attempts = 0
+		liveAt = Date()
 	}
 
 	mutating func start(attempt: Int? = nil) {
-		if let attempt { attempts = attempt }
+		if let attempt {
+			attempts = attempt
+			triesSinceStable = attempt
+		}
+		waiting = false
+		liveAt = nil
 		startedAt = Date()
 	}
 
@@ -47,14 +65,24 @@ struct ReconnectCount {
 		Date().timeIntervalSince(startedAt) < seconds
 	}
 
-	mutating func next() -> Next {
+	mutating func next(lostSince: Date? = nil) -> Next {
+		let now = Date()
+		if let liveAt {
+			lostAt = lostSince ?? now
+			if lostAt.timeIntervalSince(liveAt) >= 5 { triesSinceStable = 0 }
+			self.liveAt = nil
+		}
 		guard attempts < 3 else {
-			attempts = 0
+			reset()
 			return .giveUp
 		}
-		let gap: TimeInterval = attempts == 0 ? 0 : attempts == 1 ? 2 : 5
-		if running(within: gap) { return .wait }
+		let gap: TimeInterval = triesSinceStable == 0 ? 0 : triesSinceStable == 1 ? 2 : 5
+		if now.timeIntervalSince(max(startedAt, lostAt)) < gap {
+			waiting = lostAt > startedAt
+			return .wait
+		}
 		attempts += 1
+		triesSinceStable += 1
 		return .retry
 	}
 }
