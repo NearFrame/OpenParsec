@@ -351,6 +351,8 @@ class ParsecSDKBridge: ParsecService {
 		msg.type = MESSAGE_RELEASE
 		ParsecClientSendMessage(_parsec, &msg)
 		isVirtualShiftOn = false
+		pendingKeys.removeAll()
+		inputGeneration += 1
 		DispatchQueue.main.async {
 			NotificationCenter.default.post(name: NSNotification.Name("ParsecInputReleased"), object: nil)
 		}
@@ -739,12 +741,36 @@ class ParsecSDKBridge: ParsecService {
 		return (keyCode, useShift)
 	}
 
-	func sendVirtualKeyboardInput(text: String) {
-		let (keyCode, useShift) = getKeyCodeByText(text: text)
+	private var pendingKeys = ArraySlice<(ParsecKeycode, Bool)>()
+	private var inputGeneration = 0
 
-		guard let keyCode else {
-			return
+	func sendVirtualKeyboardInput(text: String, literal: Bool) {
+		var accepted = false
+		defer {
+			if literal && !accepted {
+				NotificationCenter.default.post(name: NSNotification.Name("ParsecUnsupportedText"), object: nil)
+			}
 		}
+		// Dictation and predictions arrive as strings. Accessory keys such as TAB
+		// are commands only when sent by the key bar.
+		let batch = literal && text.count > 1
+		let tokens = batch ? text.map { String($0) } : [text]
+		var keys: [(ParsecKeycode, Bool)] = []
+		for token in tokens {
+			let (code, shift) = getKeyCodeByText(text: token)
+			// Avoid typing a partial phrase when the layout cannot represent it.
+			guard let code else { return }
+			keys.append((code, shift || (batch && token.first?.isNewline == true)))
+		}
+		let idle = pendingKeys.isEmpty
+		pendingKeys.append(contentsOf: keys)
+		accepted = true
+		if idle { sendNextVirtualKey() }
+	}
+
+	private func sendNextVirtualKey() {
+		guard let (keyCode, useShift) = pendingKeys.first else { return }
+		let generation = inputGeneration
 		var keyboardMessagePress = ParsecMessage()
 		keyboardMessagePress.type = MESSAGE_KEYBOARD
 		let sendShift = !isVirtualShiftOn && useShift
@@ -757,6 +783,7 @@ class ParsecSDKBridge: ParsecService {
 
 		// add release delay in case some games ignore instant key release
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+			guard self.inputGeneration == generation else { return }
 			var release = ParsecMessage()
 			release.type = MESSAGE_KEYBOARD
 			release.keyboard = ParsecKeyboardMessage(code: keyCode, mod: MOD_NONE, pressed: false, __pad: (0, 0, 0))
@@ -765,6 +792,8 @@ class ParsecSDKBridge: ParsecService {
 				release.keyboard = ParsecKeyboardMessage(code: KEY_LSHIFT, mod: MOD_NONE, pressed: false, __pad: (0, 0, 0))
 				ParsecClientSendMessage(self._parsec, &release)
 			}
+			self.pendingKeys.removeFirst()
+			self.sendNextVirtualKey()
 		}
 	}
 

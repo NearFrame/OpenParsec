@@ -565,6 +565,13 @@ struct ParsecView: View {
 			if interrupted { parsecViewController.setKeyboardVisible(false) }
 		}
 		.onAppear(perform: post)
+		.onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ParsecUnsupportedText"))) { _ in
+			let warning = localizedString("Text not sent. Some characters are unavailable in this keyboard layout.")
+			withAnimation { hint = warning }
+			DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+				if hint == warning { withAnimation { hint = nil } }
+			}
+		}
 		.onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ParsecBackgroundDisconnect"))) { _ in
 			if #available(iOS 15.0, *) {
 				if PictureInPictureManager.shared.isPiPActive {
