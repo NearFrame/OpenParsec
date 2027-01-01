@@ -198,7 +198,8 @@ struct ParsecStatusBar: View {
 
 			let signInLost = overlay.isReconnecting && [WS_ERR_READ, WS_ERR_WRITE, WS_ERR_CONNECT, WS_ERR_CLOSE, WS_ERR_INVALID_MSG].contains(status)
 			let retrySetupOnce = (setupFailure != nil || signInLost) && ParsecBackgroundManager.shared.reconnectCount.attempts == 0
-			if SettingsHandler.autoReconnect || retrySetupOnce, !status.isPermanentFailure || (status == CONNECT_WRN_APPROVAL && setupFailure != nil), let peerId = ParsecBackgroundManager.shared.lastPeerId {
+			let approvalSetupFailed = status == CONNECT_WRN_APPROVAL && setupFailure != nil && ParsecBackgroundManager.shared.reconnectCount.attempts < 3
+			if SettingsHandler.autoReconnect || retrySetupOnce, !status.isPermanentFailure || approvalSetupFailed, let peerId = ParsecBackgroundManager.shared.lastPeerId {
 				let mgr = ParsecBackgroundManager.shared
 				switch mgr.reconnectCount.next(lostSince: lostSince) {
 				case .wait:

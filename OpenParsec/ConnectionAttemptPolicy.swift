@@ -38,6 +38,7 @@ struct ReconnectCount {
 	private var triesSinceStable = 0
 	private var liveAt: Date?
 	private var lostAt = Date.distantPast
+	private var firstTryAt = Date.distantPast
 
 	mutating func reset() {
 		attempts = 0
@@ -55,6 +56,7 @@ struct ReconnectCount {
 		if let attempt {
 			attempts = attempt
 			triesSinceStable = attempt
+			firstTryAt = Date()
 		}
 		waiting = false
 		liveAt = nil
@@ -72,7 +74,8 @@ struct ReconnectCount {
 			if lostAt.timeIntervalSince(liveAt) >= 5 { triesSinceStable = 0 }
 			self.liveAt = nil
 		}
-		guard attempts < 3 else {
+		// nothing is tried while the app is away, allow one more after that
+		guard attempts == 0 || now.timeIntervalSince(firstTryAt) < 120 || !running(within: 30) else {
 			reset()
 			return .giveUp
 		}
@@ -81,6 +84,7 @@ struct ReconnectCount {
 			waiting = lostAt > startedAt
 			return .wait
 		}
+		if attempts == 0 { firstTryAt = now }
 		attempts += 1
 		triesSinceStable += 1
 		return .retry
