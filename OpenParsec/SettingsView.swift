@@ -138,6 +138,7 @@ struct SettingsView: View {
 							}
 							CatTitle("Video")
 							CatList {
+								StreamOptions()
 								CatItem("Renderer") {
 									SegmentPicker(selection: $settings.renderer, options: [
 										Choice("OpenGL", RendererType.opengl),
