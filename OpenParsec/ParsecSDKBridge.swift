@@ -801,6 +801,10 @@ class ParsecSDKBridge: ParsecService {
 		ParsecClientSendMessage(_parsec, &keyboardMessagePress)
 	}
 
+	func setCapsLock(_ on: Bool) {
+		capsLock = on
+	}
+
 	func sendKeyboardMessage(keyCode: UInt32, pressed: Bool)
 	{
 		var keyboardMessagePress = ParsecMessage()
