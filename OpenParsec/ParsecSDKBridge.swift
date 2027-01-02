@@ -815,7 +815,7 @@ class ParsecSDKBridge: ParsecService {
 	
 	private func sendGamepad(_ message: inout ParsecMessage) {
 		let result = ParsecClientSendMessage(_parsec, &message)
-		if result != lastGamepadSend { appNote("[gamepad] input sent, result %d", result.rawValue) }
+		if result != lastGamepadSend { appNote("[gamepad] input send result %d", result.rawValue) }
 		lastGamepadSend = result
 	}
 
@@ -863,6 +863,7 @@ class ParsecSDKBridge: ParsecService {
 	}
 
 	func sendGameControllerUnplugMessage(controllerId: UInt32) {
+		lastGamepadSend = nil
 	    var pmsg = ParsecMessage()
 		pmsg.type = MESSAGE_GAMEPAD_UNPLUG
 		pmsg.gamepadUnplug.id = controllerId
