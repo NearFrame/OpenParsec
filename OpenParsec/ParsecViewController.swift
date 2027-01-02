@@ -45,6 +45,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 	var cursorVelocity: CGPoint = .zero     // content points / sec
 	var scrollVelocity: Float = 0.0         // wheel units / sec
 	var lastCursorMoveTime: CFTimeInterval = 0
+	private var unsentDelta: CGPoint = .zero
 	var lastScrollMoveTime: CFTimeInterval = 0
 	let flingMinSpeed: CGFloat = 80.0       // min release speed (content pts/sec) to start a cursor glide
 	let cursorStopSpeed: CGFloat = 40.0     // end the glide below this speed (lower = gentler, less abrupt)
@@ -1074,7 +1075,13 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 		if CParsec.mouseInfo.mousePositionRelative {
 			// Host has captured the pointer (e.g. a game): send true relative motion instead.
 			let s = CGFloat(mouseSensitivity) / zoom
-			CParsec.sendMouseDelta(Int32((loc.x - prev.x) * s), Int32((loc.y - prev.y) * s))
+			unsentDelta.x += (loc.x - prev.x) * s
+			unsentDelta.y += (loc.y - prev.y) * s
+			let dx = Int32(unsentDelta.x)
+			let dy = Int32(unsentDelta.y)
+			unsentDelta.x -= CGFloat(dx)
+			unsentDelta.y -= CGFloat(dy)
+			if dx != 0 || dy != 0 { CParsec.sendMouseDelta(dx, dy) }
 			return
 		}
 
