@@ -2,35 +2,16 @@ import SwiftUI
 import ParsecSDK
 import Foundation
 import AVFoundation
-import Combine
 
 struct ParsecStatusBar: View {
 	@Binding var showMenu: Bool
 	@State var metricInfo: String = "Loading..."
 	@State var renderInfo = ""
-	@Binding var showDCAlert: Bool
-	@Binding var DCAlertText: String
-	@Binding var overlay: StreamOverlay
-	@State var networkFailureSince: Date?
-	@State var frameHeld = false
-	@State var parsecViewController: ParsecViewController?
-	@State var liveSince: CFTimeInterval?
-	@State var seenInterfaceChanges = NetworkWatcher.shared.interfaceChanges
-	let timer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
-	let onSilentDisconnect: () -> Void
-
-	init(showMenu: Binding<Bool>, showDCAlert: Binding<Bool>, DCAlertText: Binding<String>, parsecViewController: ParsecViewController, overlay: Binding<StreamOverlay>, onSilentDisconnect: @escaping () -> Void) {
-		_showMenu = showMenu
-		_showDCAlert = showDCAlert
-		_DCAlertText = DCAlertText
-		_overlay = overlay
-		self.parsecViewController = parsecViewController
-		self.onSilentDisconnect = onSilentDisconnect
-	}
+	@ObservedObject var settingsStore = SettingsStore.shared
 
 	var body: some View {
 		// Overlay elements
-		if showMenu || SettingsHandler.alwaysShowStatus {
+		if showMenu || settingsStore.alwaysShowStatus {
 			VStack {
 				Text(metricInfo)
 					.frame(minWidth: 200, maxWidth: .infinity, maxHeight: 20)
@@ -52,9 +33,7 @@ struct ParsecStatusBar: View {
 
 		}
 		EmptyView()
-			.onReceive(timer) { _ in
-				poll()
-			}
+			.onReceive(ParsecBackgroundManager.shared.polled, perform: show)
 	}
 
 	var deviceState: String {
@@ -69,213 +48,25 @@ struct ParsecStatusBar: View {
 		return states.isEmpty ? "" : "    " + states.joined(separator: "    ")
 	}
 
-	func holdFrame(_ hold: Bool) {
-		var pumping = false
-		if #available(iOS 15.0, *) { pumping = PictureInPictureManager.shared.isPumping }
-		if hold {
-			frameHeld = true
-			if !pumping { ParsecBackgroundManager.shared.glkViewController?.isPaused = true }
-		} else if frameHeld {
-			frameHeld = false
-			if !pumping { ParsecBackgroundManager.shared.glkViewController?.isPaused = false }
-		}
+	func show(_ status: ParsecClientStatus) {
+		guard showMenu || settingsStore.alwaysShowStatus else { return }
+		var pcs = status
+		let str = String.fromBuffer(&pcs.decoder.0.name.0, length: 16).trimmingCharacters(in: CharacterSet(charactersIn: "\0"))
+		let stats = pcs.`self`.metrics.0
+		var parts = [
+			localizedFormat("Decode %@ ms", String(format: "%.2f", stats.decodeLatency)),
+			localizedFormat("Encode %@ ms", String(format: "%.2f", stats.encodeLatency)),
+			localizedFormat("Network %@ ms (%@)", String(format: "%.2f", stats.networkLatency), NetworkWatcher.shared.interfaceDescription),
+			localizedFormat("Bitrate %@ Mbps", String(format: "%.2f", stats.bitrate)),
+			localizedFormat("Queue %@", String(stats.queuedFrames)),
+			localizedFormat("Draw %@ fps (%@)", String(format: "%.0f", CParsec.drawRate), CParsec.rendererName),
+			localizedFormat("%@x%@ %@ %@", String(pcs.decoder.0.width), String(pcs.decoder.0.height), localizedString(pcs.decoder.0.h265 ? "H265" : "H264"), localizedString(pcs.decoder.0.color444 ? "4:4:4" : "4:2:0"))
+		]
+		if DataManager.model.encoderFPS > 0 { parts.append(localizedFormat("Host %@ fps", String(DataManager.model.encoderFPS))) }
+		if !str.isEmpty { parts.append(str) }
+		metricInfo = parts.joined(separator: "    ") + (deviceState.isEmpty ? "" : "    " + deviceState.trimmingCharacters(in: .whitespaces))
+		renderInfo = SettingsHandler.showRenderStats && CParsec.runningRenderer == .metal ? CParsec.renderStats : ""
 	}
-
-	func pictureBack() {
-		guard overlay.isReconnecting, liveSince != nil else { return }
-		ParsecBackgroundManager.shared.onNextFrame = nil
-		liveSince = nil
-		withAnimation(.easeOut(duration: 0.3)) { overlay = .hidden }
-		appNote("[reconnect] picture back")
-	}
-
-	func poll() {
-		guard UIApplication.shared.applicationState != .inactive else { return }
-		if showDCAlert || ParsecBackgroundManager.shared.isPaused || ParsecBackgroundManager.shared.endedByUser {
-			return
-		}
-
-		var pcs = ParsecClientStatus()
-		var status = CParsec.getStatusEx(&pcs)
-		// the sdk can still say OK after we called it lost, keep it lost until the next try
-		if status == PARSEC_OK && ParsecBackgroundManager.shared.reconnectCount.waiting { status = NETWORK_ERR_INTERRUPTED }
-
-		var pipActive = false
-		if #available(iOS 15.0, *) {
-			pipActive = PictureInPictureManager.shared.isPiPActive
-		}
-		let offline = NetworkWatcher.shared.noNetwork
-
-		if overlay == .noNetwork {
-			if offline {
-				holdFrame(true)
-				return
-			}
-			overlay = .hidden
-			if let peerId = ParsecBackgroundManager.shared.lastPeerId {
-				appNote("[reconnect] network back, reconnecting")
-				overlay = .reconnecting
-				parsecViewController?.resetKeyState()
-				CParsec.reconnect(peerId)
-				ParsecBackgroundManager.shared.reconnectCount.start(attempt: 1)
-				return
-			}
-		}
-
-		if status == PARSEC_OK && !overlay.isReconnecting && !pipActive {
-			if offline {
-				appNote("[stream] no network, not waiting on sdk")
-				status = NETWORK_ERR_INTERRUPTED
-			} else if SettingsHandler.autoReconnect && NetworkWatcher.shared.interfaceChanges != seenInterfaceChanges {
-				appNote("[stream] network interface changed, reconnecting")
-				status = NETWORK_ERR_INTERRUPTED
-			}
-		}
-		if NetworkWatcher.shared.interfaceChanges != seenInterfaceChanges {
-			ParsecBackgroundManager.shared.reconnectCount.reset()
-			seenInterfaceChanges = NetworkWatcher.shared.interfaceChanges
-		}
-
-		var lostSince: Date?
-		if status == PARSEC_OK && pcs.networkFailure && !overlay.isReconnecting && !pipActive {
-			if networkFailureSince == nil { networkFailureSince = Date() }
-			let lost = Date().timeIntervalSince(networkFailureSince!)
-			let justResumed = Date().timeIntervalSince(ParsecBackgroundManager.shared.resumedAt ?? .distantPast) < 10
-			overlay = .lost
-			if lost >= 3 || justResumed {
-				lostSince = networkFailureSince
-				networkFailureSince = nil
-				overlay = .hidden
-				ParsecBackgroundManager.shared.resumedAt = nil
-				status = NETWORK_ERR_INTERRUPTED
-				appNote("[stream] network failure held, treating it as a lost connection")
-			}
-		} else {
-			networkFailureSince = nil
-			if overlay == .lost { overlay = .hidden }
-		}
-
-		if status != PARSEC_OK {
-			liveSince = nil
-			if overlay == .waitingForPicture { overlay = .reconnecting }
-			ParsecBackgroundManager.shared.onNextFrame = nil
-			holdFrame(true)
-			if ParsecBackgroundManager.shared.isMarkedForReconnect {
-				return
-			}
-
-			if offline && !pipActive {
-				overlay = .hidden
-				if SettingsHandler.autoReconnect && ParsecBackgroundManager.shared.lastPeerId != nil {
-					ParsecBackgroundManager.shared.reconnectCount.reset()
-					overlay = .noNetwork
-					appNote("[stream] no network, waiting")
-					return
-				}
-				appNote("[stream] ended, no network, alert")
-				DCAlertText = localizedString("No network connection")
-				showDCAlert = true
-				return
-			}
-
-			let setupFailure = overlay.isReconnecting && !ParsecBackgroundManager.shared.reconnectCount.waiting ? CParsec.setupError.flatMap { $0.at > ParsecBackgroundManager.shared.reconnectCount.startedAt ? $0.line : nil } : nil
-
-			if overlay.isReconnecting && setupFailure == nil {
-				if status == PARSEC_CONNECTING && ParsecBackgroundManager.shared.reconnectCount.running(within: 15) { return }
-				if status == CONNECT_WRN_APPROVAL && ParsecBackgroundManager.shared.reconnectCount.running(within: 60) { return }
-			}
-
-			// PiP: connection died (screen lock killed GPU). Kill connection+audio once,
-			// subsequent polls exit via isMarkedForReconnect above.
-			if pipActive && !ParsecBackgroundManager.shared.reconnectCount.waiting {
-				appNote("[stream] lost during picture in picture, status %d, reconnect owed", status.rawValue)
-				CParsec.disconnect()
-				try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-				ParsecBackgroundManager.shared.connectionDidEnd()
-				ParsecBackgroundManager.shared.markForReconnect()
-				return
-			}
-
-			let signInLost = overlay.isReconnecting && [WS_ERR_READ, WS_ERR_WRITE, WS_ERR_CONNECT, WS_ERR_CLOSE, WS_ERR_INVALID_MSG].contains(status)
-			let retrySetupOnce = (setupFailure != nil || signInLost) && ParsecBackgroundManager.shared.reconnectCount.attempts == 0
-			let approvalSetupFailed = status == CONNECT_WRN_APPROVAL && setupFailure != nil && ParsecBackgroundManager.shared.reconnectCount.attempts < 3
-			if SettingsHandler.autoReconnect || retrySetupOnce, !status.isPermanentFailure || approvalSetupFailed, let peerId = ParsecBackgroundManager.shared.lastPeerId {
-				let mgr = ParsecBackgroundManager.shared
-				switch mgr.reconnectCount.next(lostSince: lostSince) {
-				case .wait:
-					if !overlay.isReconnecting { overlay = .reconnecting }
-					return
-				case .retry:
-					if let setupFailure {
-						appNote("[reconnect] attempt %d after status %d, SDK setup failed: %@", mgr.reconnectCount.attempts, status.rawValue, setupFailure)
-					} else {
-						appNote("[reconnect] attempt %d after status %d", mgr.reconnectCount.attempts, status.rawValue)
-					}
-					overlay = .reconnecting
-					parsecViewController?.resetKeyState()
-					CParsec.reconnect(peerId)
-					mgr.reconnectCount.start()
-					return
-				case .giveUp:
-					break
-				}
-			}
-
-			overlay = .hidden
-			let silent = SettingsHandler.autoReconnect && !SettingsHandler.errorPrompts && !status.isPermanentFailure
-			appNote("[stream] ended, status %d, %@", status.rawValue, localizedString(silent ? "silent" : "alert"))
-			if silent {
-				// silent: auto-reconnect spent its retries, dont nag with an alert
-				onSilentDisconnect()
-			} else {
-				if status == CONNECT_WRN_APPROVAL { CParsec.disconnect() }
-				DCAlertText = status.connectionMessage()
-				showDCAlert = true
-			}
-			return
-		}
-
-		holdFrame(overlay == .lost)
-
-		if overlay.isReconnecting {
-			if liveSince == nil {
-				liveSince = CACurrentMediaTime()
-				withAnimation(.easeInOut(duration: 0.2)) { overlay = .waitingForPicture }
-				ParsecBackgroundManager.shared.onNextFrame = { pictureBack() }
-				ParsecBackgroundManager.shared.reconnectCount.wentLive()
-				appNote("[reconnect] live again")
-				ParsecView.getHostUserData()
-				// SDK forgets stream dims on reconnect, re-send them so the frame fills not corners
-				if let vc = parsecViewController {
-					let viewport = vc.streamViewportFrame(in: vc.view.bounds)
-					CParsec.setFrame(viewport.width, viewport.height, UIScreen.main.scale)
-				}
-			}
-			if CParsec.runningRenderer != .metal || CACurrentMediaTime() - liveSince! > 6 {
-				pictureBack()
-			}
-		}
-
-		if showMenu || SettingsHandler.alwaysShowStatus {
-			let str = String.fromBuffer(&pcs.decoder.0.name.0, length: 16).trimmingCharacters(in: CharacterSet(charactersIn: "\0"))
-			let stats = pcs.`self`.metrics.0
-			var parts = [
-				localizedFormat("Decode %@ ms", String(format: "%.2f", stats.decodeLatency)),
-				localizedFormat("Encode %@ ms", String(format: "%.2f", stats.encodeLatency)),
-				localizedFormat("Network %@ ms (%@)", String(format: "%.2f", stats.networkLatency), NetworkWatcher.shared.interfaceDescription),
-				localizedFormat("Bitrate %@ Mbps", String(format: "%.2f", stats.bitrate)),
-				localizedFormat("Queue %@", String(stats.queuedFrames)),
-				localizedFormat("Draw %@ fps (%@)", String(format: "%.0f", CParsec.drawRate), CParsec.rendererName),
-				localizedFormat("%@x%@ %@ %@", String(pcs.decoder.0.width), String(pcs.decoder.0.height), localizedString(pcs.decoder.0.h265 ? "H265" : "H264"), localizedString(pcs.decoder.0.color444 ? "4:4:4" : "4:2:0"))
-			]
-			if DataManager.model.encoderFPS > 0 { parts.append(localizedFormat("Host %@ fps", String(DataManager.model.encoderFPS))) }
-			if !str.isEmpty { parts.append(str) }
-			metricInfo = parts.joined(separator: "    ") + (deviceState.isEmpty ? "" : "    " + deviceState.trimmingCharacters(in: .whitespaces))
-			renderInfo = SettingsHandler.showRenderStats && CParsec.runningRenderer == .metal ? CParsec.renderStats : ""
-		}
-	}
-
-
 }
 
 // CRITICAL: This class exists to PERSIST the ParsecViewController instance across SwiftUI view updates.
@@ -296,17 +87,8 @@ struct MenuRowsHeightKey: PreferenceKey {
 	}
 }
 
-enum StreamOverlay {
-	case hidden, lost, noNetwork, reconnecting, waitingForPicture
-
-	var isReconnecting: Bool { self == .reconnecting || self == .waitingForPicture }
-}
-
 struct ParsecView: View {
 	var controller: ContentView?
-
-	@State var showDCAlert: Bool = false
-	@State var DCAlertText: String = "Disconnected (reason unknown)"
 
 	@State var hideOverlay: Bool = false
 	@State var hideKeyboardButton: Bool = false
@@ -324,7 +106,6 @@ struct ParsecView: View {
 	@Environment(\.verticalSizeClass) var verticalSizeClass
 
 	@State var muted: Bool = false
-	@State var overlay = StreamOverlay.hidden
 	@State var showSettings: Bool = false
 	@State var decoderAtOpen: DecoderPref = .h264
 	@State var fpsAtOpen: Int = 0
@@ -342,6 +123,7 @@ struct ParsecView: View {
     // Observer shared state for updates
     @ObservedObject var dataModel = DataManager.model
 	@ObservedObject var settingsStore = SettingsStore.shared
+	@ObservedObject var stream = ParsecBackgroundManager.shared
 
     // Computed property for convenience refactoring
     var parsecViewController: ParsecViewController {
@@ -371,12 +153,12 @@ struct ParsecView: View {
 				.zIndex(1)
 				.prefersPersistentSystemOverlaysHidden()
 
-			ParsecStatusBar(showMenu: $showMenu, showDCAlert: $showDCAlert, DCAlertText: $DCAlertText, parsecViewController: parsecViewController, overlay: $overlay, onSilentDisconnect: { disconnect() })
+			ParsecStatusBar(showMenu: $showMenu)
 
-			if overlay != .hidden {
+			if stream.overlay != .hidden {
 				VStack(spacing: 12) {
 					VStack(spacing: 12) {
-						if overlay == .noNetwork {
+						if stream.overlay == .noNetwork {
 							Image(systemName: "wifi.slash")
 								.font(.system(size: 34, weight: .medium))
 								.foregroundColor(.white)
@@ -386,9 +168,9 @@ struct ParsecView: View {
 						Text(overlayTitle)
 							.font(.system(size: 16, weight: .medium))
 							.foregroundColor(.white)
-							.id(overlay == .waitingForPicture)
+							.id(stream.overlay == .waitingForPicture)
 							.transition(.opacity)
-						if overlay == .noNetwork {
+						if stream.overlay == .noNetwork {
 							Text("OpenParsec will reconnect when you're back online")
 								.font(.system(size: 13))
 								.foregroundColor(.white)
@@ -519,9 +301,9 @@ struct ParsecView: View {
 			.zIndex(2)
 		}
 		.statusBarHidden(SettingsHandler.hideStatusBar)
-		.alert(isPresented: $showDCAlert) {
-			Alert(title: Text(DCAlertText),
-				  message: DCAlertText == localizedString("No network connection") ? Text("Reconnect once you're back online") : nil,
+		.alert(isPresented: $stream.showEnded) {
+			Alert(title: Text(stream.endedText),
+				  message: stream.endedText == localizedString("No network connection") ? Text("Reconnect once you're back online") : nil,
 				  primaryButton: .default(Text("Reconnect"), action: {
 					guard let peerId = ParsecBackgroundManager.shared.lastPeerId else {
 						disconnect()
@@ -529,12 +311,12 @@ struct ParsecView: View {
 					}
 					if NetworkWatcher.shared.noNetwork {
 						DispatchQueue.main.async {
-							DCAlertText = localizedString("No network connection")
-							showDCAlert = true
+							stream.endedText = localizedString("No network connection")
+							stream.showEnded = true
 						}
 						return
 					}
-					showDCAlert = false
+					stream.showEnded = false
 					reconnectTo(peerId)
 				  }),
 				  secondaryButton: .cancel(Text("Close"), action: {disconnect()}))
@@ -543,13 +325,13 @@ struct ParsecView: View {
 			parsecViewController.keysPaused = open
 			if !open { applyStreamSettings() }
 		}
-		.onChange(of: overlay.isReconnecting) { reconnecting in
+		.onChange(of: stream.overlay.isReconnecting) { reconnecting in
 			if !reconnecting {
 				CParsec.setMuted(muted)
 				if muted { CParsec.pause(video: false, audio: true) }
 			}
 		}
-		.onChange(of: overlay.isReconnecting || overlay == .noNetwork || showDCAlert) { interrupted in
+		.onChange(of: stream.overlay.isReconnecting || stream.overlay == .noNetwork || stream.showEnded) { interrupted in
 			if interrupted { parsecViewController.setKeyboardVisible(false) }
 		}
 		.onAppear(perform: post)
@@ -681,7 +463,7 @@ struct ParsecView: View {
 	}
 
 	var overlayTitle: String {
-		switch overlay {
+		switch stream.overlay {
 		case .noNetwork: return localizedString("No network connection")
 		case .hidden, .lost: return localizedString("Connection lost...")
 		case .waitingForPicture: return localizedString("Reconnected, waiting for the stream...")
@@ -695,13 +477,14 @@ struct ParsecView: View {
 			ParsecBackgroundManager.shared.reconnectPending = true
 			disconnect()
 		}
+		ParsecBackgroundManager.shared.onSilentDisconnect = { [self] in disconnect() }
 		ParsecBackgroundManager.shared.onEndedInBackground = { [self] in
 			ParsecBackgroundManager.shared.onNextFrame = nil
-			if showDCAlert || overlay == .noNetwork { return }
-			overlay = .reconnecting
+			if stream.showEnded || stream.overlay == .noNetwork { return }
+			stream.overlay = .reconnecting
 		}
 		ParsecBackgroundManager.shared.onResumeEndedSession = { [self] in
-			if showDCAlert || overlay == .noNetwork { return }
+			if stream.showEnded || stream.overlay == .noNetwork { return }
 			guard let peerId = ParsecBackgroundManager.shared.lastPeerId else { return }
 			appNote("[reconnect] back from the background, reconnecting")
 			reconnectTo(peerId, attempt: 1)
@@ -786,6 +569,7 @@ struct ParsecView: View {
 		}
 
 		parsecViewController.setKeyboardVisible(showKeyboard)
+		ParsecBackgroundManager.shared.startPolling(parsecViewController)
 	}
 
 	func openSettings() {
@@ -843,7 +627,7 @@ struct ParsecView: View {
 	}
 
 	func reconnectTo(_ peerId: String, attempt: Int = 0) {
-		if overlay != .noNetwork { overlay = .reconnecting }
+		if stream.overlay != .noNetwork { stream.overlay = .reconnecting }
 		parsecViewController.resetKeyState()
 		CParsec.reconnect(peerId)
 		ParsecBackgroundManager.shared.reconnectCount.start(attempt: attempt)
@@ -915,6 +699,8 @@ struct ParsecView: View {
 		ParsecBackgroundManager.shared.onResumeEndedSession = nil
 		ParsecBackgroundManager.shared.onEndedInBackground = nil
 		ParsecBackgroundManager.shared.onRendererFallback = nil
+		ParsecBackgroundManager.shared.onSilentDisconnect = nil
+		ParsecBackgroundManager.shared.stopPolling()
 		ParsecBackgroundManager.shared.onNextFrame = nil
 		ParsecBackgroundManager.shared.glkViewController?.isPaused = true
 
