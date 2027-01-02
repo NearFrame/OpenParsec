@@ -121,13 +121,29 @@ struct MouseInfo {
 	var pngCursor: Bool = false
 	var mouseX: Int32 = 1
 	var mouseY: Int32 = 1
-	var cursorWidth = 0
-	var cursorHeight = 0
-	var cursorHotX = 0
-	var cursorHotY = 0
-	var cursorImg: CGImage?
+	var cursorWidth = 21
+	var cursorHeight = 30
+	var cursorHotX = 2
+	var cursorHotY = 2
+	var cursorImg = MouseInfo.arrow
 	var cursorHidden = false
 	var mousePositionRelative = false
+
+	// stands in until the host sends its own cursor
+	private static let arrow: CGImage? = {
+		let path = UIBezierPath()
+		path.move(to: CGPoint(x: 2, y: 2))
+		for (x, y) in [(2, 24), (7, 20), (10, 28), (14, 26), (11, 18), (18, 18)] {
+			path.addLine(to: CGPoint(x: x, y: y))
+		}
+		path.close()
+		return UIGraphicsImageRenderer(size: CGSize(width: 21, height: 30)).image { _ in
+			UIColor.black.setFill()
+			UIColor.white.setStroke()
+			path.fill()
+			path.stroke()
+		}.cgImage
+	}()
 }
 
 protocol ParsecService {
