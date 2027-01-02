@@ -647,6 +647,8 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		resetKeyState()
 	}
 
+	// Repeats the press alone, as a keyboard does. A release in between would let go of a key the
+	// person is still holding, which a game sees as stopping and starting.
 	private func startKeyRepeat(keyCode: Int) {
 		stopKeyRepeat()
 		repeatKeyCode = keyCode
@@ -657,7 +659,6 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 				self.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.033, repeats: true) { [weak self] _ in
 					MainActor.assumeIsolated {
 						guard let self = self else { return }
-						CParsec.sendKeyboardMessage(keyCode: UInt32(self.repeatKeyCode), pressed: false)
 						CParsec.sendKeyboardMessage(keyCode: UInt32(self.repeatKeyCode), pressed: true)
 					}
 				}
