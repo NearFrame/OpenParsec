@@ -158,8 +158,8 @@ class ParsecMetalRenderer: NSObject, MTKViewDelegate {
 			lock.unlock()
 			if want {
 				drawnScaling = scaling
-				newFrame = false
 				present()
+				newFrame = false
 			} else {
 				inFlight.signal()
 			}
@@ -183,7 +183,7 @@ class ParsecMetalRenderer: NSObject, MTKViewDelegate {
 			cannotDraw("format \(f.format.rawValue)")
 			return
 		}
-		let slot = (current + 1) % planes.count
+		let slot = newFrame ? current : (current + 1) % planes.count // a frame not drawn yet can be replaced
 		if planes[slot]?.y.width != w || planes[slot]?.y.height != h {
 			planes[slot] = makePlanes(w, h)
 		}
@@ -225,10 +225,12 @@ class ParsecMetalRenderer: NSObject, MTKViewDelegate {
 		lock.lock()
 		let layer = self.layer
 		lock.unlock()
+		let asked = CACurrentMediaTime()
 		guard let drawable = layer?.nextDrawable() else {
 			retryPresent()
 			return
 		}
+		if newFrame && CACurrentMediaTime() - asked > 0.001 { skipToNewest() }
 		let pass = MTLRenderPassDescriptor()
 		pass.colorAttachments[0].texture = drawable.texture
 		pass.colorAttachments[0].loadAction = .clear
@@ -300,6 +302,14 @@ class ParsecMetalRenderer: NSObject, MTKViewDelegate {
 		cb.commit()
 		lastCommitted = cb
 		drawnFrames += 1
+	}
+
+	/// Waiting for a drawable means the screen is behind. Newer frames may be waiting in the SDK by then,
+	/// and drawing every one of them would keep the picture late until the stream ends.
+	private func skipToNewest() {
+		for _ in 0..<8 {
+			guard CParsec.pollFrame(timeout: 1, callback: frameCallback, opaque: Unmanaged.passUnretained(self).toOpaque()) == PARSEC_OK else { return }
+		}
 	}
 
 	private func retryPresent() {
