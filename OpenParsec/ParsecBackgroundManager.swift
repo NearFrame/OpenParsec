@@ -255,6 +255,7 @@ class ParsecBackgroundManager: ObservableObject {
 					return
 				}
 				appNote("[stream] ended, no network, alert")
+				CParsec.disconnect()
 				endedText = localizedString("No network connection")
 				showEnded = true
 				return
@@ -309,7 +310,7 @@ class ParsecBackgroundManager: ObservableObject {
 				// silent: auto-reconnect spent its retries, dont nag with an alert
 				onSilentDisconnect?()
 			} else {
-				if status == CONNECT_WRN_APPROVAL { CParsec.disconnect() }
+				CParsec.disconnect()
 				endedText = status.connectionMessage()
 				showEnded = true
 			}
