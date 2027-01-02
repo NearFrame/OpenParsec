@@ -1,4 +1,6 @@
 import UIKit
+import SwiftUI
+import Combine
 import AVFoundation
 import GLKit
 import ParsecSDK
@@ -48,11 +50,19 @@ class ParsecBackgroundManager: ObservableObject {
 	var onEndedInBackground: (() -> Void)?
 	var onNextFrame: (() -> Void)?
 	var onRendererFallback: (() -> Void)?
+	var onSilentDisconnect: (() -> Void)?
 	weak var glkViewController: RenderLoop?
 
 	@Published var overlay = StreamOverlay.hidden
 	@Published var showEnded = false
 	@Published var endedText = ""
+	let polled = PassthroughSubject<ParsecClientStatus, Never>()
+	private weak var streamController: ParsecViewController?
+	private var pollTimer: Timer?
+	private var networkFailureSince: Date?
+	private var frameHeld = false
+	private var liveSince: CFTimeInterval?
+	private var seenInterfaceChanges = 0
 
 	var onShouldReconnect: ((String) -> Void)?
 	var onShortcutReconnect: (() -> Void)?
@@ -112,6 +122,8 @@ class ParsecBackgroundManager: ObservableObject {
 
 	func connectionDidGoLive(peerId: String, hostname: String) {
 		endedByUser = false
+		overlay = .hidden
+		showEnded = false
 		lastPeerId = peerId
 		lastHostname = hostname
 		resumeOnLaunch = true
@@ -120,6 +132,212 @@ class ParsecBackgroundManager: ObservableObject {
 	func connectionDidEnd() {
 		hasActiveConnection = false
 		isPaused = false
+	}
+
+	func startPolling(_ controller: ParsecViewController) {
+		streamController = controller
+		networkFailureSince = nil
+		frameHeld = false
+		liveSince = nil
+		seenInterfaceChanges = NetworkWatcher.shared.interfaceChanges
+		pollTimer?.invalidate()
+		let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
+		RunLoop.main.add(timer, forMode: .common)
+		pollTimer = timer
+	}
+
+	func stopPolling() {
+		pollTimer?.invalidate()
+		pollTimer = nil
+	}
+
+	private func holdFrame(_ hold: Bool) {
+		var pumping = false
+		if #available(iOS 15.0, *) { pumping = PictureInPictureManager.shared.isPumping }
+		if hold {
+			frameHeld = true
+			if !pumping { glkViewController?.isPaused = true }
+		} else if frameHeld {
+			frameHeld = false
+			if !pumping { glkViewController?.isPaused = false }
+		}
+	}
+
+	private func pictureBack() {
+		guard overlay.isReconnecting, liveSince != nil else { return }
+		onNextFrame = nil
+		liveSince = nil
+		withAnimation(.easeOut(duration: 0.3)) { overlay = .hidden }
+		appNote("[reconnect] picture back")
+	}
+
+	private func poll() {
+		guard UIApplication.shared.applicationState != .inactive else { return }
+		if showEnded || isPaused || endedByUser {
+			return
+		}
+
+		var pcs = ParsecClientStatus()
+		var status = CParsec.getStatusEx(&pcs)
+		// the sdk can still say OK after we called it lost, keep it lost until the next try
+		if status == PARSEC_OK && reconnectCount.waiting { status = NETWORK_ERR_INTERRUPTED }
+
+		var pipActive = false
+		if #available(iOS 15.0, *) {
+			pipActive = PictureInPictureManager.shared.isPiPActive
+		}
+		let offline = NetworkWatcher.shared.noNetwork
+
+		if overlay == .noNetwork {
+			if offline {
+				holdFrame(true)
+				return
+			}
+			overlay = .hidden
+			if let peerId = lastPeerId {
+				appNote("[reconnect] network back, reconnecting")
+				overlay = .reconnecting
+				streamController?.resetKeyState()
+				CParsec.reconnect(peerId)
+				reconnectCount.start(attempt: 1)
+				return
+			}
+		}
+
+		if status == PARSEC_OK && !overlay.isReconnecting && !pipActive {
+			if offline {
+				appNote("[stream] no network, not waiting on sdk")
+				status = NETWORK_ERR_INTERRUPTED
+			} else if SettingsHandler.autoReconnect && NetworkWatcher.shared.interfaceChanges != seenInterfaceChanges {
+				appNote("[stream] network interface changed, reconnecting")
+				status = NETWORK_ERR_INTERRUPTED
+			}
+		}
+		if NetworkWatcher.shared.interfaceChanges != seenInterfaceChanges {
+			reconnectCount.reset()
+			seenInterfaceChanges = NetworkWatcher.shared.interfaceChanges
+		}
+
+		var lostSince: Date?
+		if status == PARSEC_OK && pcs.networkFailure && !overlay.isReconnecting && !pipActive {
+			if networkFailureSince == nil { networkFailureSince = Date() }
+			let lost = Date().timeIntervalSince(networkFailureSince!)
+			let justResumed = Date().timeIntervalSince(resumedAt ?? .distantPast) < 10
+			if overlay != .lost { overlay = .lost }
+			if lost >= 3 || justResumed {
+				lostSince = networkFailureSince
+				networkFailureSince = nil
+				overlay = .hidden
+				resumedAt = nil
+				status = NETWORK_ERR_INTERRUPTED
+				appNote("[stream] network failure held, treating it as a lost connection")
+			}
+		} else {
+			networkFailureSince = nil
+			if overlay == .lost { overlay = .hidden }
+		}
+
+		if status != PARSEC_OK {
+			liveSince = nil
+			if overlay == .waitingForPicture { overlay = .reconnecting }
+			onNextFrame = nil
+			holdFrame(true)
+			if isMarkedForReconnect {
+				return
+			}
+
+			if offline && !pipActive {
+				overlay = .hidden
+				if SettingsHandler.autoReconnect && lastPeerId != nil {
+					reconnectCount.reset()
+					overlay = .noNetwork
+					appNote("[stream] no network, waiting")
+					return
+				}
+				appNote("[stream] ended, no network, alert")
+				endedText = localizedString("No network connection")
+				showEnded = true
+				return
+			}
+
+			let setupFailure = overlay.isReconnecting && !reconnectCount.waiting ? CParsec.setupError.flatMap { $0.at > reconnectCount.startedAt ? $0.line : nil } : nil
+
+			if overlay.isReconnecting && setupFailure == nil {
+				if status == PARSEC_CONNECTING && reconnectCount.running(within: 15) { return }
+				if status == CONNECT_WRN_APPROVAL && reconnectCount.running(within: 60) { return }
+			}
+
+			// PiP: connection died (screen lock killed GPU). Kill connection+audio once,
+			// subsequent polls exit via isMarkedForReconnect above.
+			if pipActive && !reconnectCount.waiting {
+				appNote("[stream] lost during picture in picture, status %d, reconnect owed", status.rawValue)
+				CParsec.disconnect()
+				try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+				connectionDidEnd()
+				markForReconnect()
+				return
+			}
+
+			let signInLost = overlay.isReconnecting && [WS_ERR_READ, WS_ERR_WRITE, WS_ERR_CONNECT, WS_ERR_CLOSE, WS_ERR_INVALID_MSG].contains(status)
+			let retrySetupOnce = (setupFailure != nil || signInLost) && reconnectCount.attempts == 0
+			let approvalSetupFailed = status == CONNECT_WRN_APPROVAL && setupFailure != nil && reconnectCount.attempts < 3
+			if SettingsHandler.autoReconnect || retrySetupOnce, !status.isPermanentFailure || approvalSetupFailed, let peerId = lastPeerId {
+				switch reconnectCount.next(lostSince: lostSince) {
+				case .wait:
+					if !overlay.isReconnecting { overlay = .reconnecting }
+					return
+				case .retry:
+					if let setupFailure {
+						appNote("[reconnect] attempt %d after status %d, SDK setup failed: %@", reconnectCount.attempts, status.rawValue, setupFailure)
+					} else {
+						appNote("[reconnect] attempt %d after status %d", reconnectCount.attempts, status.rawValue)
+					}
+					overlay = .reconnecting
+					streamController?.resetKeyState()
+					CParsec.reconnect(peerId)
+					reconnectCount.start()
+					return
+				case .giveUp:
+					break
+				}
+			}
+
+			overlay = .hidden
+			let silent = SettingsHandler.autoReconnect && !SettingsHandler.errorPrompts && !status.isPermanentFailure
+			appNote("[stream] ended, status %d, %@", status.rawValue, localizedString(silent ? "silent" : "alert"))
+			if silent {
+				// silent: auto-reconnect spent its retries, dont nag with an alert
+				onSilentDisconnect?()
+			} else {
+				if status == CONNECT_WRN_APPROVAL { CParsec.disconnect() }
+				endedText = status.connectionMessage()
+				showEnded = true
+			}
+			return
+		}
+
+		holdFrame(overlay == .lost)
+
+		if overlay.isReconnecting {
+			if liveSince == nil {
+				liveSince = CACurrentMediaTime()
+				withAnimation(.easeInOut(duration: 0.2)) { overlay = .waitingForPicture }
+				onNextFrame = { [weak self] in self?.pictureBack() }
+				reconnectCount.wentLive()
+				appNote("[reconnect] live again")
+				ParsecView.getHostUserData()
+				// SDK forgets stream dims on reconnect, re-send them so the frame fills not corners
+				if let vc = streamController {
+					let viewport = vc.streamViewportFrame(in: vc.view.bounds)
+					CParsec.setFrame(viewport.width, viewport.height, UIScreen.main.scale)
+				}
+			}
+			if CParsec.runningRenderer != .metal || CACurrentMediaTime() - liveSince! > 6 {
+				pictureBack()
+			}
+		}
+
+		polled.send(pcs)
 	}
 
 	func sceneDidBecomeActive() {

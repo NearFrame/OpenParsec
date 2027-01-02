@@ -200,7 +200,6 @@
 "Host dropped the connection" = "호스트와의 연결이 끊겼습니다.";
 "Couldn't connect" = "연결하지 못했습니다.";
 "Disconnected" = "연결이 해제되었습니다.";
-"Disconnected (reason unknown)" = "연결이 해제되었습니다(원인 불명).";
 "%@ (code %d)." = "%@ (코드 %d).";
 
 /* App-generated connection log entries. SDK-provided raw messages remain diagnostic text. */
