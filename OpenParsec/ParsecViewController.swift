@@ -533,8 +533,10 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 	}
 
 	private func sendKoreanEvents(_ events: [KoreanKeyboardRouter.Event]) {
-		for event in events {
-			CParsec.sendKeyboardMessage(keyCode: UInt32(event.code), pressed: event.pressed)
+		if events.map(\.code) == [41, 41] {
+			CParsec.sendVirtualKeyboardInput(text: "UIKeyInputEscape")
+		} else {
+			for event in events { CParsec.sendKeyboardMessage(keyCode: UInt32(event.code), pressed: event.pressed) }
 		}
 		let nextRepeat = koreanKeyboard.repeatKey ?? -1
 		if nextRepeat != repeatKeyCode {
