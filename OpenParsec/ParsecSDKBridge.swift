@@ -216,6 +216,7 @@ class ParsecSDKBridge: ParsecService {
 	var didSetResolution = false
 	private var didReleaseOnConnect = false
 	private var capsLock = false
+	private var lastGamepadSend: ParsecStatus?
 
 	public var mouseInfo = MouseInfo()
 	// when we last told the host where to put the cursor
@@ -305,6 +306,7 @@ class ParsecSDKBridge: ParsecService {
 
 		self.startBackgroundTask()
 		didReleaseOnConnect = false
+		lastGamepadSend = nil
 		didSetDimensions = false
 
 		let status = ParsecClientConnect(_parsec, &parsecClientCfg, NetworkHandler.clinfo?.session_id, peerID)
@@ -811,6 +813,12 @@ class ParsecSDKBridge: ParsecService {
 		ParsecClientSendMessage(_parsec, &keyboardMessagePress)
 	}
 	
+	private func sendGamepad(_ message: inout ParsecMessage) {
+		let result = ParsecClientSendMessage(_parsec, &message)
+		if result != lastGamepadSend { appNote("[gamepad] input sent, result %d", result.rawValue) }
+		lastGamepadSend = result
+	}
+
 	func sendGameControllerButtonMessage(controllerId: UInt32, _ button:ParsecGamepadButton, pressed: Bool)
 	{
 		var pmsg = ParsecMessage()
@@ -818,7 +826,7 @@ class ParsecSDKBridge: ParsecService {
 		pmsg.gamepadButton.id = controllerId
 		pmsg.gamepadButton.button = button
 		pmsg.gamepadButton.pressed = pressed
-		ParsecClientSendMessage(_parsec, &pmsg)
+		sendGamepad(&pmsg)
 	}
 
 	/*static func sendGameControllerTriggerButtonMessage(controllerId: UInt32, _ button:ParsecGamepadAxis, pressed: Bool)
@@ -837,7 +845,7 @@ class ParsecSDKBridge: ParsecService {
 		pmsg.gamepadAxis.id = controllerId
 		pmsg.gamepadAxis.axis = button
 		pmsg.gamepadAxis.value = value
-		ParsecClientSendMessage(_parsec, &pmsg)
+		sendGamepad(&pmsg)
 	}
 
 	func sendGameControllerStateMessage(controllerId: UInt32, buttons: UInt16, thumbLX: Int16, thumbLY: Int16, thumbRX: Int16, thumbRY: Int16, leftTrigger: UInt8, rightTrigger: UInt8) {
@@ -851,7 +859,7 @@ class ParsecSDKBridge: ParsecService {
 		pmsg.gamepadState.thumbRY = thumbRY
 		pmsg.gamepadState.leftTrigger = leftTrigger
 		pmsg.gamepadState.rightTrigger = rightTrigger
-		ParsecClientSendMessage(_parsec, &pmsg)
+		sendGamepad(&pmsg)
 	}
 
 	func sendGameControllerUnplugMessage(controllerId: UInt32) {
