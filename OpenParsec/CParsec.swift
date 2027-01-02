@@ -123,8 +123,8 @@ struct MouseInfo {
 	var mouseY: Int32 = 1
 	var cursorWidth = 21
 	var cursorHeight = 30
-	var cursorHotX = 0
-	var cursorHotY = 0
+	var cursorHotX = 2
+	var cursorHotY = 2
 	var cursorImg = MouseInfo.arrow
 	var cursorHidden = false
 	var mousePositionRelative = false
