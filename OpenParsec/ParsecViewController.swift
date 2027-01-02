@@ -486,6 +486,12 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 	// Called on appear and when stream settings close, so the toggle applies without reconnecting.
 	func applyKoreanKeyboardSetting() {
 		if usesKeyRouter { startHardwareKeyboard() } else { stopHardwareKeyboard() }
+		if SettingsHandler.capsEscapeFn { CParsec.setCapsLock(false) }
+	}
+
+	private func noteCapsLock(_ presses: Set<UIPress>) {
+		guard let key = presses.first?.key else { return }
+		CParsec.setCapsLock(!SettingsHandler.capsEscapeFn && key.modifierFlags.contains(.alphaShift))
 	}
 
 	// GameController reports physical keys independently of the iPad text layout.
@@ -528,8 +534,10 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 	}
 
 	private func sendKoreanEvents(_ events: [KoreanKeyboardRouter.Event]) {
-		for event in events {
-			CParsec.sendKeyboardMessage(keyCode: UInt32(event.code), pressed: event.pressed)
+		if events.map(\.code) == [41, 41] {
+			CParsec.sendVirtualKeyboardInput(text: "UIKeyInputEscape")
+		} else {
+			for event in events { CParsec.sendKeyboardMessage(keyCode: UInt32(event.code), pressed: event.pressed) }
 		}
 		let nextRepeat = koreanKeyboard.repeatKey ?? -1
 		if nextRepeat != repeatKeyCode {
@@ -552,6 +560,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 
 	override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
 		if usesKeyRouter {
+			noteCapsLock(presses)
 			guard hardwareKeyboard?.keyboardInput == nil else { return }
 			// UIKit fallback: process modifiers first if several keys arrive together.
 			if keysPaused { return }
@@ -593,6 +602,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 
 	override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
 		if usesKeyRouter {
+			noteCapsLock(presses)
 			guard hardwareKeyboard?.keyboardInput == nil else { return }
 			for press in presses {
 				if let key = press.key { handleKoreanKey(code: key.keyCode.rawValue, pressed: false) }

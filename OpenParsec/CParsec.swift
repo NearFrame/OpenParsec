@@ -168,6 +168,7 @@ protocol ParsecService {
 	func sendMouseClickMessage(_ button: ParsecMouseButton, _ pressed: Bool)
 	func sendMouseDelta(_ dx: Int32, _ dy: Int32)
 	func sendMousePosition(_ x: Int32, _ y: Int32)
+	func setCapsLock(_ on: Bool)
 	func sendKeyboardMessage(event: KeyBoardKeyEvent)
 	func sendKeyboardMessage(keyCode: UInt32, pressed: Bool)
 	func sendVirtualKeyboardInput(text: String)
@@ -283,6 +284,10 @@ class CParsec {
 
 	static func sendMousePosition(_ x: Int32, _ y: Int32) {
 		parsecImpl.sendMousePosition(x, y)
+	}
+
+	static func setCapsLock(_ on: Bool) {
+		parsecImpl.setCapsLock(on)
 	}
 
 	static func sendKeyboardMessage(event: KeyBoardKeyEvent) {
