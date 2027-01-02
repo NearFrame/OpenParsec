@@ -167,6 +167,7 @@ class GamepadController {
     @objc func didDisconnectController(_ notification: Notification) {
 
         guard let controller = notification.object as? GCController, controllers.remove(controller) != nil else { return }
+		appNote("[gamepad] disconnected %@", controller.productCategory)
 		lastState = nil
 
         delegate?.inputManager(self, didDisconnect: controller)
